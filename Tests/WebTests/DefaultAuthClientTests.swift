@@ -80,6 +80,25 @@ struct DefaultAuthClientTests {
         }
     }
 
+    @Test func logoutDuringOtpVerificationKeepsTheUserSignedOut() async throws {
+        let gate = SuspensionGate()
+        let authService = MockAuthService()
+        authService.validateTokenGate = gate
+        let storage = MockSecureStorage()
+        let authManager = CrossmintAuthManager(authService: authService, secureStorage: storage)
+        let client = DefaultAuthClient(authService: authService, authManager: authManager)
+        let request = try await client.sendOTP(to: "user@example.com")
+        let verify = Task { try? await client.verifyOTP(code: "123456", requestId: request.requestId) }
+        await gate.waitUntilArrived()
+
+        await client.logout()
+        gate.release()
+        _ = await verify.value
+
+        #expect(await authManager.jwt == nil)
+        #expect(try await storage.getOneTimeSecret() == nil)
+    }
+
     @Test func logoutCompletesCleanly() async {
         let client = makeClient()
         await client.logout()

@@ -37,14 +37,10 @@ struct CrossmintAuthManagerTests {
     }
 
     @Test func authenticatesWithValidOtpCode() async throws {
-        try await authManager.sendEmailOtp(email: "user@example.com")
-        _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "123456")
-    }
+        try await signIn(authManager)
 
-    @Test func establishesSessionFromOneTimeSecret() async throws {
-        let session = try await authManager.establishSession(oneTimeSecret: "test-secret")
-        #expect(session.jwt == "test-jwt")
-        #expect(session.email == "user@example.com")
+        #expect(await authManager.jwt == "test-jwt")
+        #expect(await authManager.email == "user@example.com")
     }
 
     @Test func logoutSignsOutLocallyWhenTheServerLogoutFails() async throws {
@@ -52,7 +48,7 @@ struct CrossmintAuthManagerTests {
         authService.logoutError = .generic("offline")
         let storage = MockSecureStorage()
         let authManager = CrossmintAuthManager(authService: authService, secureStorage: storage)
-        _ = try await authManager.establishSession(oneTimeSecret: "test-secret")
+        try await signIn(authManager)
 
         await #expect(throws: AuthManagerError.self) {
             _ = try await authManager.logout()
@@ -77,7 +73,7 @@ struct CrossmintAuthManagerTests {
         let authService = MockAuthService()
         let storage = MockSecureStorage()
         let authManager = CrossmintAuthManager(authService: authService, secureStorage: storage)
-        _ = try await authManager.establishSession(oneTimeSecret: "test-secret")
+        try await signIn(authManager)
 
         _ = await authManager.reset()
 
@@ -137,13 +133,13 @@ struct CrossmintAuthManagerTests {
     @Test(arguments: SignOut.allCases)
     func signsInAgainAfterSignOut(_ signOut: SignOut) async throws {
         let authManager = CrossmintAuthManager(authService: MockAuthService(), secureStorage: MockSecureStorage())
-        _ = try await authManager.establishSession(oneTimeSecret: "test-secret")
+        try await signIn(authManager)
         switch signOut {
         case .logout: _ = try await authManager.logout()
         case .reset: _ = await authManager.reset()
         }
 
-        _ = try await authManager.establishSession(oneTimeSecret: "test-secret")
+        try await signIn(authManager)
 
         let status = try await authManager.authenticationStatus
         #expect(status == .authenticated(email: "user@example.com", jwt: "test-jwt", secret: "test-secret"))
@@ -175,12 +171,12 @@ struct CrossmintAuthManagerTests {
         let storage = MockSecureStorage()
         storage.storeJWTGate = gate
         let authManager = CrossmintAuthManager(authService: authService, secureStorage: storage)
-        let signIn = Task { try? await authManager.establishSession(oneTimeSecret: "test-secret") }
+        let pendingSignIn = Task { try? await signIn(authManager) }
         await gate.waitUntilArrived()
 
         _ = try await authManager.logout()
         gate.release()
-        _ = await signIn.value
+        _ = await pendingSignIn.value
 
         #expect(await authManager.jwt == nil)
         #expect(try await relaunchStatus(authService: authService, storage: storage) == .nonAuthenticated)
@@ -192,8 +188,7 @@ struct CrossmintAuthManagerTests {
         let storage = MockSecureStorage()
         storage.storeJWTGate = gate
         let authManager = CrossmintAuthManager(authService: authService, secureStorage: storage)
-        try await authManager.sendEmailOtp(email: "user@example.com")
-        let oldSignIn = Task { try? await authManager.confirmEmailOtp(email: "user@example.com", code: "123456") }
+        let oldSignIn = Task { try? await signIn(authManager) }
         await gate.waitUntilArrived()
         _ = try await authManager.logout()
 
@@ -209,6 +204,11 @@ struct CrossmintAuthManagerTests {
 
         #expect(await authManager.jwt == "new-jwt")
         #expect(try await storage.getOneTimeSecret() == "new-secret")
+    }
+
+    private func signIn(_ authManager: CrossmintAuthManager) async throws {
+        try await authManager.sendEmailOtp(email: "user@example.com")
+        _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "123456")
     }
 
     private func relaunchStatus(

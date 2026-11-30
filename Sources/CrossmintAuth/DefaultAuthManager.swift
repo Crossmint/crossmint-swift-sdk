@@ -24,7 +24,7 @@ public actor CrossmintAuthManager: AuthManager {
         case noBundleIdFound
     }
 
-    private static let sessionReplacedError = AuthError.generic("The session ended or changed during the refresh")
+    private static let sessionReplacedError = AuthError.generic("The session ended or changed before sign-in finished")
 
     private let authService: AuthService
     private let secureStorage: SecureStorage
@@ -123,15 +123,8 @@ public actor CrossmintAuthManager: AuthManager {
               verifiedEmail == normalizedEmail else {
             throw AuthManagerError.noPendingOTP
         }
-        let generation = sessionGeneration
         do throws(AuthError) {
-            let oneTimeSecret = try await authService.validateToken(
-                ValidateTokenRequest(email: verifiedEmail, token: code, emailID: emailId)
-            ).oneTimeSecret
-            guard generation == sessionGeneration else {
-                throw Self.sessionReplacedError
-            }
-            try await refreshJWT(oneTimeSecret)
+            try await establishSession(email: verifiedEmail, code: code, emailId: emailId)
             return otpAuthenticationStatus
         } catch {
             throw AuthManagerError.serviceError(error.message)
@@ -184,7 +177,19 @@ public actor CrossmintAuthManager: AuthManager {
         _authenticationStatus = authStatus
     }
 
-    internal func establishSession(oneTimeSecret: String) async throws(AuthError) -> (jwt: String, email: String) {
+    @discardableResult
+    internal func establishSession(
+        email: String,
+        code: String,
+        emailId: String
+    ) async throws(AuthError) -> (jwt: String, email: String) {
+        let generation = sessionGeneration
+        let oneTimeSecret = try await authService.validateToken(
+            ValidateTokenRequest(email: email, token: code, emailID: emailId)
+        ).oneTimeSecret
+        guard generation == sessionGeneration else {
+            throw Self.sessionReplacedError
+        }
         let authStatus = try await refreshJWT(oneTimeSecret)
         guard case let .authenticated(email, jwt, _) = authStatus else {
             throw AuthError.generic("Session could not be established")
