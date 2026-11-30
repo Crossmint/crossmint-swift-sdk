@@ -240,10 +240,23 @@ public actor CrossmintAuthManager: AuthManager {
 
         await store(authStatus)
         guard generation == sessionGeneration else {
-            secureStorage.clear()
+            await storeCurrentSession()
             throw Self.sessionReplacedError
         }
         return authStatus
+    }
+
+    private func storeCurrentSession() async {
+        var generation: Int
+        repeat {
+            generation = sessionGeneration
+            let current = _authenticationStatus ?? .nonAuthenticated
+            if case let .authenticated(_, _, secret) = current, !secret.isEmpty {
+                await store(current)
+            } else {
+                secureStorage.clear()
+            }
+        } while generation != sessionGeneration
     }
 
     private func refreshFromTimer() async {

@@ -21,7 +21,9 @@ final class MockSecureStorage: SecureStorage, @unchecked Sendable {
     func storeOneTimeSecret(_ secret: String) async throws(SecureStorageError) { oneTimeSecret = secret }
     func getJWT() async throws(SecureStorageError) -> String? { jwt }
     func storeJWT(_ secret: String) async throws(SecureStorageError) {
-        await storeJWTGate?.wait()
+        let gate = storeJWTGate
+        storeJWTGate = nil
+        await gate?.wait()
         jwt = secret
     }
     func getEmail() async throws(SecureStorageError) -> String? { storedEmail }
