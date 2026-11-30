@@ -59,6 +59,10 @@ jobs:
           echo "Error: $BASE only releases ${BASH_REMATCH[1]}.x versions, got $VERSION"
           exit 1
         fi
+        if ! grep -qF "'release/*'" .github/workflows/auto-release.yml; then
+          echo "Error: $BASE has an older auto-release.yml that does not publish from release branches. Merge the workflows from main into $BASE first"
+          exit 1
+        fi
 
     - name: Check if tag already exists
       run: |
