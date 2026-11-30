@@ -132,8 +132,6 @@ public actor CrossmintAuthManager: AuthManager {
     }
 
     /// Invalidates the server-side refresh token and clears the local session.
-    ///
-    /// If the server call fails, this method throws, but the user is still signed out on this device.
     public func logout() async throws(AuthManagerError) -> OTPAuthenticationStatus {
         var oneTimeSecret = ""
         if case let .authenticationStatus(.authenticated(_, _, secret)) = otpAuthenticationStatus {
