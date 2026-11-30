@@ -98,9 +98,4 @@ struct DefaultAuthClientTests {
         #expect(await authManager.jwt == nil)
         #expect(try await storage.getOneTimeSecret() == nil)
     }
-
-    @Test func logoutCompletesCleanly() async {
-        let client = makeClient()
-        await client.logout()
-    }
 }
