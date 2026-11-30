@@ -69,7 +69,7 @@ struct CrossmintAuthManagerTests {
         #expect(try await relaunchStatus(authService: authService, storage: storage) == .nonAuthenticated)
     }
 
-    @Test func signOutDuringSessionRestoreKeepsTheUserSignedOut() async throws {
+    @Test func logoutDuringSessionRestoreKeepsTheUserSignedOut() async throws {
         let gate = SuspensionGate()
         let authService = MockAuthService()
         authService.refreshJWTGate = gate
