@@ -69,6 +69,18 @@ struct CrossmintAuthManagerTests {
         #expect(try await relaunchStatus(authService: authService, storage: storage) == .nonAuthenticated)
     }
 
+    @Test func resetSignsOutAndClearsTheSavedSession() async throws {
+        let authService = MockAuthService()
+        let storage = MockSecureStorage()
+        let authManager = CrossmintAuthManager(authService: authService, secureStorage: storage)
+        try await signIn(authManager)
+
+        _ = await authManager.reset()
+
+        #expect(await authManager.jwt == nil)
+        #expect(try await relaunchStatus(authService: authService, storage: storage) == .nonAuthenticated)
+    }
+
     @Test func logoutDuringSessionRestoreKeepsTheUserSignedOut() async throws {
         let gate = SuspensionGate()
         let authService = MockAuthService()
