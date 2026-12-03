@@ -38,7 +38,7 @@ let package = Package(
         .package(url: "https://github.com/valpackett/SwiftCBOR", exact: "0.5.0"),
         // Plugins
         // If the Swiftlint version is updated, update the binary in the Makefile.
-        .package(url: "https://github.com/SimplyDanny/SwiftLintPlugins", exact: "0.59.1")
+        .package(url: "https://github.com/SimplyDanny/SwiftLintPlugins", exact: "0.65.1")
     ],
     targets: [
         .target(
