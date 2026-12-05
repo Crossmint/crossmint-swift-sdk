@@ -1,4 +1,5 @@
 import CrossmintCommonTypes
+import DeviceSigner
 import Foundation
 import Testing
 import TestsUtils
@@ -109,6 +110,23 @@ struct WalletDeviceSignerRecoveryTests {
         }
 
         #expect(await wallet.needsRecovery())
+    }
+
+    @Test(arguments: [DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable])
+    func keepsTheDeviceSignerWhenBiometricsDoNotPass(error: DeviceSignerError) async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
+        try await wallet.recover()
+        try await wallet.useSigner(.device)
+        let locator = try #require(await wallet.localDeviceSigner())
+        storage.signMessageError = error
+
+        await #expect(throws: SignerError.self) {
+            try await wallet.makeSignRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
+        }
+
+        #expect(await wallet.needsRecovery() == false)
     }
 
     private enum EnclaveFailure: Error { case keyGone }

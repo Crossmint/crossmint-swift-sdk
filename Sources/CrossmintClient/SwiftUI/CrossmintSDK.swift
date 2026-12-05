@@ -58,8 +58,19 @@ final public class CrossmintSDK: ObservableObject {
     /// - Parameters:
     ///   - apiKey: A client API key (prefixed `ck_`).
     ///   - logLevel: Controls SDK log verbosity. Defaults to `.error`.
-    @MainActor public static func configure(apiKey: String, logLevel: LogLevel = .error) {
-        configure(apiKey: apiKey, logLevel: logLevel, httpClient: .live)
+    ///   - deviceSignerKeyStorage: Where device signer keys live. Pass
+    ///     `.default(biometricPolicy:)` to require Face ID or Touch ID for new keys.
+    @MainActor public static func configure(
+        apiKey: String,
+        logLevel: LogLevel = .error,
+        deviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
+    ) {
+        configure(
+            apiKey: apiKey,
+            logLevel: logLevel,
+            httpClient: .live,
+            deviceSignerKeyStorage: deviceSignerKeyStorage
+        )
     }
 
     @MainActor package static func configure(
