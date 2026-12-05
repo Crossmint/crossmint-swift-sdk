@@ -43,14 +43,12 @@ Handle the biometric errors so users aren't stuck. Wallet calls wrap them: trans
 | --- | --- | --- |
 | `DeviceSignerError.biometricCancelled` | The user dismissed the prompt. | Offer to try again. |
 | `DeviceSignerError.biometricFailed` | Not recognised, or biometrics are locked. | Try again, or sign with the wallet's recovery signer. |
-| `DeviceSignerError.biometricUnavailable` | No Face ID or Touch ID hardware, or no passcode. Creating a protected key throws this too. | Use `.none` for this device, or another signer. |
-| `DeviceSignerError.biometricNotEnrolled` | No face or finger enrolled. Creating a protected key throws this too. | Ask the user to set up Face ID or Touch ID, or use `.none`. |
-| `DeviceSignerError.biometricKeyInvalidated` | A face or finger was added or removed after the key was created; the key can never sign again. | Recover the wallet to register a new device signer. |
+| `DeviceSignerError.biometricUnavailable` | No Face ID or Touch ID enrolled, or no passcode. Creating a protected key throws this too. | Use `.none` for this device, or another signer. |
 
 Common mistakes:
 - Missing `NSFaceIDUsageDescription`.
 - Expecting a new policy to apply to existing keys. Generate a new device signer to change it.
-- Enrolling a new face or finger permanently invalidates protected keys (`DeviceSignerError.biometricKeyInvalidated`), so keep a recovery signer on the wallet.
+- Enrolling a new face or finger makes protected keys unusable (`DeviceSignerError.keyNotFound` or `.signingFailed`), so keep a recovery signer on the wallet.
 
 ### How to Run Tests
 Run the unit suite with `make test`. It builds for the iOS simulator through `xcodebuild`, which is what CI runs.
