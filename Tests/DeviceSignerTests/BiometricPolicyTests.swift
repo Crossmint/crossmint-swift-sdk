@@ -184,7 +184,7 @@ struct BiometricPolicyTests {
     }
 
     @Test(arguments: [
-        DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable, .biometricNotEnrolled
+        DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable
     ])
     func surfacesAFailedCheckWithoutSigning(error: DeviceSignerError) async throws {
         let storage = storage(.always)
@@ -275,6 +275,18 @@ struct BiometricPolicyTests {
             _ = try await storage.signMessage(address: address, message: message)
         }
         #expect(store.authenticatedReads == 0)
+    }
+
+    @Test func reportsMissingEnrollmentForAKeyThatRecordedNone() async throws {
+        authenticator.enrollment = nil
+        let storage = storage(.always)
+        _ = try await storage.generateKey(address: address)
+        authenticator.authenticationError = .biometricNotEnrolled
+
+        await #expect(throws: DeviceSignerError.biometricNotEnrolled) {
+            _ = try await storage.signMessage(address: address, message: message)
+        }
+        #expect(DeviceSignerError.biometricNotEnrolled.isKeyLoss == false)
     }
 
     @Test func reportsAMissingKeyWhenNoEnrollmentWasRecorded() async throws {
