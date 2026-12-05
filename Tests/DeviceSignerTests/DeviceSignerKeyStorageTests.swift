@@ -96,7 +96,9 @@ struct DeviceSignerKeychainStorageTests {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
         let keyData = Data("mapped".utf8)
         try keychain.save(keyData, tag: walletTag("0xabc"))
-        let matches = keychain.hasMatchingKey(publicKeyBase64: "PUB", pendingKeyPolicy: .none) { $0 == keyData ? "PUB" : nil }
+        let matches = keychain.hasMatchingKey(publicKeyBase64: "PUB", pendingKeyPolicy: .none) {
+            $0 == keyData ? "PUB" : nil
+        }
         #expect(matches)
     }
 
