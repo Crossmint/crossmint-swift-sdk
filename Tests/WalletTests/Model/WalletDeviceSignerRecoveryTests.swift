@@ -129,6 +129,41 @@ struct WalletDeviceSignerRecoveryTests {
         #expect(await wallet.needsRecovery() == false)
     }
 
+    @Test func reportsADismissedPromptAsUserCancelled() async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
+        try await wallet.recover()
+        try await wallet.useSigner(.device)
+        let locator = try #require(await wallet.localDeviceSigner())
+        storage.signMessageError = .biometricCancelled
+
+        do {
+            _ = try await wallet.signRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
+            Issue.record("signRequest succeeded after the prompt was dismissed")
+        } catch {
+            guard case .userCancelled = error else {
+                Issue.record("Unexpected error: \(error)")
+                return
+            }
+        }
+    }
+
+    @Test func reportsADismissedPromptOnAnEVMSignatureAsUserCancelled() throws {
+        let baseModel: WalletApiModel = try GetFromFile.getModelFrom(fileName: "WalletEVMQuorum", bundle: Bundle.module)
+        let wallet = try EVMWallet(
+            smartWalletService: MockSmartWalletService(),
+            signer: nil,
+            baseModel: baseModel,
+            evmChain: .baseSepolia
+        )
+
+        guard case .userCancelled = wallet.mapSignerError(.device(.biometricCancelled)) else {
+            Issue.record("A dismissed prompt was not reported as userCancelled")
+            return
+        }
+    }
+
     @Test func addsALaterDeviceSignerWithTheConfiguredStorage() async throws {
         let walletService = MockSmartWalletService()
         let configured = MockDeviceSignerKeyStorage()

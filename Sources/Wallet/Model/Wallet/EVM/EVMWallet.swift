@@ -401,7 +401,7 @@ open class EVMWallet: Wallet, WalletOnChain, @unchecked Sendable {
         )
     }
 
-    private func mapSignerError(_ error: SignerError) -> SignatureError {
+    func mapSignerError(_ error: SignerError) -> SignatureError {
         switch error {
         case .passkey(let passkeyError):
             switch passkeyError {
