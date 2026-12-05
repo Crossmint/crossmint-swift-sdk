@@ -410,7 +410,7 @@ open class EVMWallet: Wallet, WalletOnChain, @unchecked Sendable {
             default:
                 return .signingFailed(underlyingError: error)
             }
-        case .cancelled, .device(.biometricCancelled):
+        case .cancelled:
             return .userCancelled
         case .device(let deviceError):
             return .signingFailed(underlyingError: deviceError)
