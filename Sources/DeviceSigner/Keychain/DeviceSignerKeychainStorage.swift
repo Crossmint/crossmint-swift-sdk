@@ -196,28 +196,33 @@ package struct DeviceSignerKeychainStorage {
         )
     }
 
-    /// Whether the enrolled biometrics changed since the key was created, which permanently
-    /// invalidates a protected key. Reads no key and shows no prompt.
-    func isInvalidated(_ metadata: StoredKeyMetadata) -> Bool {
-        guard metadata.requiresBiometrics,
+    /// The error for a protected key that passed its check but could not be used: when the enrolled
+    /// biometrics changed since the key was created, iOS has invalidated it. A changed enrollment
+    /// alone never rejects a key, since the recorded value can also change across iOS updates.
+    func unusableKeyError(tag: String, otherwise error: DeviceSignerError) -> DeviceSignerError {
+        guard let metadata = metadata(tag: tag),
+              metadata.requiresBiometrics,
               let created = metadata.biometricEnrollment,
-              let current = authenticator.enrollmentState()
-        else { return false }
-        return created != current
+              let current = authenticator.enrollmentState(),
+              created != current
+        else { return error }
+        return .biometricKeyInvalidated
     }
 
     /// Returns the context to sign with under the key's own policy, prompting when it needs to.
     /// `nil` for keys without biometrics.
     func authenticationContext(tag: String) async throws(DeviceSignerError) -> LAContext? {
         guard let metadata = metadata(tag: tag), metadata.requiresBiometrics else { return nil }
-        guard !isInvalidated(metadata) else {
-            await sessions.end(tag: tag)
-            throw DeviceSignerError.biometricKeyInvalidated
-        }
         let authenticator = authenticator
+        let hadEnrollment = metadata.biometricEnrollment != nil
         let authenticate: @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext = {
-            let context = try await authenticator.authenticate(reason: "Sign with your wallet")
-            return AuthenticatedContext(context: context)
+            do {
+                let context = try await authenticator.authenticate(reason: "Sign with your wallet")
+                return AuthenticatedContext(context: context)
+            } catch .biometricNotEnrolled where hadEnrollment {
+                // Removing every face or finger invalidates keys bound to the enrolled set.
+                throw .biometricKeyInvalidated
+            }
         }
         let context: LAContext
         if let duration = metadata.biometricPolicy.sessionDuration {
@@ -285,10 +290,10 @@ package struct DeviceSignerKeychainStorage {
     /// Returns the public key of the key stored under `tag` without showing a biometric prompt.
     ///
     /// A key that needs biometrics can't be read or used without a prompt, so its stored public key
-    /// is trusted unless the enrolled biometrics changed since it was created.
+    /// is trusted; a broken biometric key shows up as a signing failure instead.
     func publicKey(tag: String, reconstructPublicKey: (Data) -> String?) -> String? {
         if let metadata = metadata(tag: tag), metadata.requiresBiometrics {
-            return isInvalidated(metadata) ? nil : metadata.publicKey
+            return metadata.publicKey
         }
         guard let keyData = load(tag: tag) else { return nil }
         return reconstructPublicKey(keyData)
@@ -306,7 +311,7 @@ package struct DeviceSignerKeychainStorage {
             let requested = StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: pendingKeyPolicy)
             let stored = metadata(tag: pendingTag)
                 ?? StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: .none)
-            if stored.hasSameKeyAndPolicy(as: requested), !isInvalidated(stored) { return true }
+            if stored.hasSameKeyAndPolicy(as: requested) { return true }
         }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
             publicKey(tag: tag, reconstructPublicKey: reconstructPublicKey) == publicKeyBase64

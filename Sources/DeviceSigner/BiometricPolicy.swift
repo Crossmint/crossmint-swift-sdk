@@ -6,8 +6,8 @@ import LocalAuthentication
 /// The policy is fixed when the key is created: keys keep the policy they were created with,
 /// whatever policy the storage that later signs with them was configured with.
 /// Protected keys are bound to the biometrics enrolled at creation. Once a face or finger is
-/// added or removed, signing throws ``DeviceSignerError/biometricKeyInvalidated`` without a
-/// prompt, lookups stop returning the key, and the wallet needs a new device signer.
+/// added or removed, signing throws ``DeviceSignerError/biometricKeyInvalidated`` and the
+/// wallet needs a new device signer.
 ///
 /// Apps that use Face ID must set `NSFaceIDUsageDescription` in their `Info.plist`.
 public enum BiometricPolicy: Sendable, Equatable {

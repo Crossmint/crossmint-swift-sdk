@@ -239,78 +239,59 @@ struct BiometricPolicyTests {
         #expect(store.tags.isEmpty)
     }
 
+    private func invalidate() {
+        authenticator.enrollment = Data("enrollment-2".utf8)
+        store.invalidatedTags.insert(InMemoryKeychainItemStore.walletTag(address: address))
+    }
+
     @Test(arguments: [BiometricPolicy.always, .session(duration: 60)])
-    func refusesToSignOnceTheEnrolledBiometricsChange(policy: BiometricPolicy) async throws {
+    func reportsAKeyInvalidatedByAnEnrollmentChange(policy: BiometricPolicy) async throws {
         let storage = storage(policy)
         _ = try await storage.generateKey(address: address)
-        authenticator.enrollment = Data("enrollment-2".utf8)
+        invalidate()
 
         await #expect(throws: DeviceSignerError.biometricKeyInvalidated) {
             _ = try await storage.signMessage(address: address, message: message)
         }
-        #expect(authenticator.prompts == 0)
-        #expect(store.authenticatedReads == 0)
         #expect(DeviceSignerError.biometricKeyInvalidated.isKeyLoss)
     }
 
-    @Test func endsTheSessionOnceTheEnrolledBiometricsChange() async throws {
-        let storage = storage(.session(duration: 60))
+    @Test func keepsSigningWhenOnlyTheRecordedEnrollmentChanges() async throws {
+        let storage = storage(.always)
         _ = try await storage.generateKey(address: address)
+        authenticator.enrollment = Data("after-an-ios-update".utf8)
+
         _ = try await storage.signMessage(address: address, message: message)
-        authenticator.enrollment = Data("enrollment-2".utf8)
+
+        #expect(authenticator.prompts == 1)
+    }
+
+    @Test func reportsAKeyInvalidatedByRemovingEveryEnrollment() async throws {
+        let storage = storage(.always)
+        _ = try await storage.generateKey(address: address)
+        authenticator.authenticationError = .biometricNotEnrolled
 
         await #expect(throws: DeviceSignerError.biometricKeyInvalidated) {
             _ = try await storage.signMessage(address: address, message: message)
         }
-        authenticator.enrollment = Data("enrollment-1".utf8)
-        _ = try await storage.signMessage(address: address, message: message)
-
-        #expect(authenticator.prompts == 2)
+        #expect(store.authenticatedReads == 0)
     }
 
-    @Test func hidesAnInvalidatedKeyFromLookups() async throws {
+    @Test func reportsAMissingKeyWhenNoEnrollmentWasRecorded() async throws {
+        authenticator.enrollment = nil
         let storage = storage(.always)
-        let publicKey = try await storage.generateKey(address: address)
-        authenticator.enrollment = Data("enrollment-2".utf8)
+        _ = try await storage.generateKey(address: address)
+        invalidate()
 
-        #expect(await storage.getKey(address: address) == nil)
-        #expect(storage.hasKey(publicKeyBase64: publicKey) == false)
-        #expect(authenticator.prompts == 0)
-    }
-
-    @Test func doesNotReuseAnInvalidatedPendingKey() async throws {
-        let storage = storage(.always)
-        let pending = try await storage.generateKey(address: nil)
-        authenticator.enrollment = Data("enrollment-2".utf8)
-
-        #expect(storage.hasKey(publicKeyBase64: pending) == false)
+        await #expect(throws: DeviceSignerError.keyNotFound) {
+            _ = try await storage.signMessage(address: address, message: message)
+        }
     }
 
     @Test func keepsAKeyWithoutBiometricsWhenTheEnrolledBiometricsChange() async throws {
         let storage = storage(.none)
         let publicKey = try await storage.generateKey(address: address)
         authenticator.enrollment = Data("enrollment-2".utf8)
-
-        _ = try await storage.signMessage(address: address, message: message)
-
-        #expect(await storage.getKey(address: address) == publicKey)
-    }
-
-    @Test func keepsAKeyWhoseEnrollmentWasNotRecorded() async throws {
-        authenticator.enrollment = nil
-        let storage = storage(.always)
-        let publicKey = try await storage.generateKey(address: address)
-        authenticator.enrollment = Data("enrollment-2".utf8)
-
-        _ = try await storage.signMessage(address: address, message: message)
-
-        #expect(await storage.getKey(address: address) == publicKey)
-    }
-
-    @Test func keepsTheKeyWhenTheCurrentEnrollmentCannotBeRead() async throws {
-        let storage = storage(.always)
-        let publicKey = try await storage.generateKey(address: address)
-        authenticator.enrollment = nil
 
         _ = try await storage.signMessage(address: address, message: message)
 

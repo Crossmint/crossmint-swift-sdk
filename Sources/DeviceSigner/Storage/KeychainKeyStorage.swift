@@ -99,7 +99,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         guard let keyData = keychain.load(tag: tag, authContext: context),
               let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else {
             await keychain.endSession(tag: tag)
-            throw DeviceSignerError.keyNotFound
+            throw keychain.unusableKeyError(tag: tag, otherwise: .keyNotFound)
         }
 
         let ecdsaSignature: P256.Signing.ECDSASignature

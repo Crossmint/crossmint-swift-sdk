@@ -16,6 +16,8 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
     package var locked = false
+    /// Protected items iOS has invalidated, as after the enrolled biometrics change.
+    package var invalidatedTags: Set<String> = []
 
     package init() {}
 
@@ -53,7 +55,7 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     package func load(tag: String, authContext: LAContext?) -> Data? {
         if locked { return nil }
         if protectedTags.contains(tag) {
-            guard authContext != nil else { return nil }
+            guard authContext != nil, !invalidatedTags.contains(tag) else { return nil }
             lock.withLock { reads += 1 }
         }
         return items[tag]
