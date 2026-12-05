@@ -26,17 +26,24 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         self.init(biometricPolicy: .none)
     }
 
-    convenience init(biometricPolicy: BiometricPolicy) {
-        self.init(biometricPolicy: biometricPolicy, store: SystemKeychainItemStore())
+    /// Creates a Keychain key storage whose new keys use `biometricPolicy`.
+    ///
+    /// The policy applies to keys this storage creates. Signing always follows the policy a key
+    /// was created with, so any storage can sign with any key.
+    public convenience init(biometricPolicy: BiometricPolicy) {
+        self.init(
+            biometricPolicy: biometricPolicy,
+            keychain: DeviceSignerKeychainStorage(store: SystemKeychainItemStore())
+        )
     }
 
     package convenience init(store: any KeychainItemStore) {
-        self.init(biometricPolicy: .none, store: store)
+        self.init(biometricPolicy: .none, keychain: DeviceSignerKeychainStorage(store: store))
     }
 
-    init(biometricPolicy: BiometricPolicy, store: any KeychainItemStore) {
+    package init(biometricPolicy: BiometricPolicy, keychain: DeviceSignerKeychainStorage) {
         self.biometricPolicy = biometricPolicy
-        self.keychain = DeviceSignerKeychainStorage(store: store)
+        self.keychain = keychain
     }
 
     public func isAvailable() -> Bool {
@@ -44,6 +51,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func generateKey(address: String?) async throws(DeviceSignerError) -> String {
+        try keychain.checkCanCreateKey(biometricPolicy: biometricPolicy)
         let key = P256.Signing.PrivateKey()
         let publicKeyBase64 = uncompressedPublicKey(from: key.publicKey.rawRepresentation)
 
@@ -81,15 +89,16 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         message: String
     ) async throws(DeviceSignerError) -> (r: String, s: String) {
         let tag = "\(walletKeyPrefix)\(address)"
-        let context = LAContext()
-        context.localizedReason = "Sign with your wallet"
+        guard let messageData = Data(base64Encoded: message) else {
+            throw DeviceSignerError.invalidMessage
+        }
+        guard keychain.metadata(tag: tag) != nil || keychain.load(tag: tag) != nil else {
+            throw DeviceSignerError.keyNotFound
+        }
+        let context = try await keychain.authenticationContext(tag: tag) ?? LAContext()
         guard let keyData = keychain.load(tag: tag, authContext: context),
               let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else {
             throw DeviceSignerError.keyNotFound
-        }
-
-        guard let messageData = Data(base64Encoded: message) else {
-            throw DeviceSignerError.invalidMessage
         }
 
         let ecdsaSignature: P256.Signing.ECDSASignature
@@ -118,7 +127,11 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func hasKey(publicKeyBase64: String) -> Bool {
-        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64, reconstructPublicKey: publicKey)
+        keychain.hasMatchingKey(
+            publicKeyBase64: publicKeyBase64,
+            pendingKeyPolicy: biometricPolicy,
+            reconstructPublicKey: publicKey
+        )
     }
 
     // MARK: - Private helpers

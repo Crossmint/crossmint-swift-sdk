@@ -21,6 +21,16 @@ public enum DeviceSignerError: Error, Sendable {
     case storageError(OSStatus)
     /// The message to sign could not be decoded.
     case invalidMessage
+    /// The user or the system dismissed the Face ID or Touch ID prompt. Nothing was signed;
+    /// the app can offer to try again.
+    case biometricCancelled
+    /// Face ID or Touch ID didn't recognise the user, or is locked after too many attempts.
+    /// The app can fall back to another signer, such as the wallet's recovery signer.
+    case biometricFailed
+    /// The device has no Face ID or Touch ID enrolled or available, or no passcode set,
+    /// so a biometric key can't be created or used. The app can create the key with
+    /// ``BiometricPolicy/none`` or use another signer.
+    case biometricUnavailable
 
     public var code: String {
         switch self {
@@ -29,6 +39,9 @@ public enum DeviceSignerError: Error, Sendable {
         case .signingFailed:        "DEVICE_SIGNER_SIGNING_FAILED"
         case .storageError:         "DEVICE_SIGNER_STORAGE_ERROR"
         case .invalidMessage:       "DEVICE_SIGNER_INVALID_MESSAGE"
+        case .biometricCancelled:   "DEVICE_SIGNER_BIOMETRIC_CANCELLED"
+        case .biometricFailed:      "DEVICE_SIGNER_BIOMETRIC_FAILED"
+        case .biometricUnavailable: "DEVICE_SIGNER_BIOMETRIC_UNAVAILABLE"
         }
     }
 
@@ -45,6 +58,12 @@ public enum DeviceSignerError: Error, Sendable {
             "Keychain operation failed with status \(status)."
         case .invalidMessage:
             "The message to sign could not be decoded."
+        case .biometricCancelled:
+            "Biometric authentication was cancelled."
+        case .biometricFailed:
+            "Biometric authentication failed."
+        case .biometricUnavailable:
+            "Biometric authentication is not available on this device."
         }
     }
 
@@ -56,6 +75,12 @@ public enum DeviceSignerError: Error, Sendable {
             "Ensure the device has sufficient storage and the app has Keychain access."
         case .storageError:
             "Ensure the app has Keychain entitlements and the device is unlocked."
+        case .biometricCancelled:
+            "Ask the user to try again."
+        case .biometricFailed:
+            "Ask the user to try again, or to unlock the device with the passcode if biometrics are locked."
+        case .biometricUnavailable:
+            "Ask the user to set up Face ID or Touch ID, or use a key without biometrics."
         case .signingFailed, .invalidMessage:
             nil
         }

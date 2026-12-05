@@ -27,17 +27,24 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         self.init(biometricPolicy: .none)
     }
 
-    convenience init(biometricPolicy: BiometricPolicy) {
-        self.init(biometricPolicy: biometricPolicy, store: SystemKeychainItemStore())
+    /// Creates a Secure Enclave key storage whose new keys use `biometricPolicy`.
+    ///
+    /// The policy applies to keys this storage creates. Signing always follows the policy a key
+    /// was created with, so any storage can sign with any key.
+    public convenience init(biometricPolicy: BiometricPolicy) {
+        self.init(
+            biometricPolicy: biometricPolicy,
+            keychain: DeviceSignerKeychainStorage(store: SystemKeychainItemStore())
+        )
     }
 
     package convenience init(store: any KeychainItemStore) {
-        self.init(biometricPolicy: .none, store: store)
+        self.init(biometricPolicy: .none, keychain: DeviceSignerKeychainStorage(store: store))
     }
 
-    init(biometricPolicy: BiometricPolicy, store: any KeychainItemStore) {
+    package init(biometricPolicy: BiometricPolicy, keychain: DeviceSignerKeychainStorage) {
         self.biometricPolicy = biometricPolicy
-        self.keychain = DeviceSignerKeychainStorage(store: store)
+        self.keychain = keychain
     }
 
     public func isAvailable() -> Bool {
@@ -52,6 +59,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         guard isAvailable() else {
             throw DeviceSignerError.keyGenerationFailed
         }
+        try keychain.checkCanCreateKey(biometricPolicy: biometricPolicy)
 
         let accessControl = makeAccessControl()
         guard let access = accessControl else {
@@ -102,19 +110,26 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         guard let keyData = keychain.load(tag: tag) else {
             throw DeviceSignerError.keyNotFound
         }
+        guard let messageData = Data(base64Encoded: message) else {
+            throw DeviceSignerError.invalidMessage
+        }
+        let context = try await keychain.authenticationContext(tag: tag)
 
         let key: SecureEnclave.P256.Signing.PrivateKey
         do {
-            key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
+            if let context {
+                key = try SecureEnclave.P256.Signing.PrivateKey(
+                    dataRepresentation: keyData,
+                    authenticationContext: context
+                )
+            } else {
+                key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
+            }
         } catch {
             throw DeviceSignerError.signingFailed(
                 operation: "Secure Enclave key reconstruction",
                 underlyingError: error
             )
-        }
-
-        guard let messageData = Data(base64Encoded: message) else {
-            throw DeviceSignerError.invalidMessage
         }
 
         let ecdsaSignature: P256.Signing.ECDSASignature
@@ -143,7 +158,11 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func hasKey(publicKeyBase64: String) -> Bool {
-        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64, reconstructPublicKey: usablePublicKey)
+        keychain.hasMatchingKey(
+            publicKeyBase64: publicKeyBase64,
+            pendingKeyPolicy: biometricPolicy,
+            reconstructPublicKey: usablePublicKey
+        )
     }
 
     // MARK: - Private helper

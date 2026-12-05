@@ -2,10 +2,20 @@ extension DeviceSignerKeyStorage where Self == SecureEnclaveKeyStorage {
     /// The key storage backend for the current device: Secure Enclave-backed storage
     /// when the hardware is available, otherwise Keychain-backed storage.
     public static var `default`: DeviceSignerKeyStorage {
-        let secureEnclaveStorage = SecureEnclaveKeyStorage()
+        .default(biometricPolicy: .none)
+    }
+
+    /// The Secure Enclave storage when the device has one, otherwise the Keychain storage,
+    /// creating keys that use `biometricPolicy`.
+    ///
+    /// ```swift
+    /// let storage: any DeviceSignerKeyStorage = .default(biometricPolicy: .always)
+    /// ```
+    public static func `default`(biometricPolicy: BiometricPolicy) -> DeviceSignerKeyStorage {
+        let secureEnclaveStorage = SecureEnclaveKeyStorage(biometricPolicy: biometricPolicy)
         if secureEnclaveStorage.isAvailable() {
             return secureEnclaveStorage
         }
-        return KeychainKeyStorage()
+        return KeychainKeyStorage(biometricPolicy: biometricPolicy)
     }
 }
