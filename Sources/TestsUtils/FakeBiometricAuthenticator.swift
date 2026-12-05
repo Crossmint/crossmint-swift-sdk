@@ -7,6 +7,8 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
     package var availabilityError: DeviceSignerError?
     package var authenticationError: DeviceSignerError?
     package private(set) var prompts = 0
+    /// How long the prompt stays up, so tests can act while it waits.
+    package var promptDuration: TimeInterval = 0
 
     package init() {}
 
@@ -16,6 +18,9 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
 
     package func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext {
         prompts += 1
+        if promptDuration > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(promptDuration * 1_000_000_000))
+        }
         if let authenticationError { throw authenticationError }
         return LAContext()
     }
@@ -23,11 +28,11 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
 
 /// A clock the test moves by hand.
 package final class TestClock: @unchecked Sendable {
-    package private(set) var now = Date(timeIntervalSince1970: 1_000_000)
+    package private(set) var now: UInt64 = 1_000_000_000_000
 
     package init() {}
 
     package func advance(by seconds: TimeInterval) {
-        now = now.addingTimeInterval(seconds)
+        now += UInt64(seconds * 1_000_000_000)
     }
 }

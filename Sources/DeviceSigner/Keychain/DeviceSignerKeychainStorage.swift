@@ -180,18 +180,25 @@ package struct DeviceSignerKeychainStorage {
     /// Returns the context to sign with under the key's own policy, prompting when it needs to.
     /// `nil` for keys without biometrics.
     func authenticationContext(tag: String) async throws(DeviceSignerError) -> LAContext? {
-        let policy = metadata(tag: tag)?.biometricPolicy ?? .none
-        guard policy.requiresBiometrics else { return nil }
-        if let context = sessions.context(for: tag) { return context }
-        let context = try await authenticator.authenticate(reason: "Sign with your wallet")
-        if let duration = policy.sessionDuration {
-            sessions.start(context, for: tag, duration: duration)
+        guard let metadata = metadata(tag: tag), metadata.requiresBiometrics else { return nil }
+        let authenticator = authenticator
+        let authenticate: @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext = {
+            let context = try await authenticator.authenticate(reason: "Sign with your wallet")
+            return AuthenticatedContext(context: context)
         }
-        return context
+        guard let duration = metadata.biometricPolicy.sessionDuration else {
+            return try await authenticate().context
+        }
+        return try await sessions.context(
+            tag: tag,
+            publicKey: metadata.publicKey,
+            duration: duration,
+            authenticate: authenticate
+        ).context
     }
 
-    func endSession(tag: String) {
-        sessions.end(for: tag)
+    func endSession(tag: String) async {
+        await sessions.end(tag: tag)
     }
 
     func save(
@@ -201,7 +208,6 @@ package struct DeviceSignerKeychainStorage {
         metadata: StoredKeyMetadata? = nil
     ) throws(DeviceSignerError) {
         let encodedMetadata = metadata.flatMap { try? JSONEncoder().encode($0) }
-        sessions.end(for: tag)
         try store.save(data, tag: tag, accessControl: accessControl, metadata: encodedMetadata)
     }
 
@@ -216,7 +222,6 @@ package struct DeviceSignerKeychainStorage {
     }
 
     func delete(tag: String) throws(DeviceSignerError) {
-        sessions.end(for: tag)
         try store.delete(tag: tag)
     }
 

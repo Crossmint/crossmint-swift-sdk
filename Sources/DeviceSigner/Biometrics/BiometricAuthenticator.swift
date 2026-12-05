@@ -48,40 +48,73 @@ package struct SystemBiometricAuthenticator: BiometricAuthenticator {
     }
 }
 
+/// A context that passed a biometric check. `LAContext` is not marked `Sendable`; the SDK
+/// never changes one after its check, it only hands it to the Keychain or the Secure Enclave.
+package struct AuthenticatedContext: @unchecked Sendable {
+    let context: LAContext
+}
+
 /// Biometric checks still within their session, shared by every storage so that a session
 /// started through one storage instance covers signatures made through another.
-package final class BiometricSessions: @unchecked Sendable {
+///
+/// A session belongs to the key that started it: a replaced key under the same tag never
+/// reuses it. Concurrent signatures for the same key share one check.
+package actor BiometricSessions {
     package static let shared = BiometricSessions()
 
-    private let lock = NSLock()
-    private var sessions: [String: (context: LAContext, expiresAt: Date)] = [:]
-    private let now: @Sendable () -> Date
+    private struct Session {
+        let publicKey: String
+        let context: AuthenticatedContext
+        let expiresAt: UInt64
+    }
 
-    package init(now: @escaping @Sendable () -> Date = Date.init) {
+    private var sessions: [String: Session] = [:]
+    private var checks: [String: (publicKey: String, task: Task<AuthenticatedContext, Error>)] = [:]
+    private let now: @Sendable () -> UInt64
+
+    /// - Parameter now: Nanoseconds on a clock that changing the device time does not move.
+    package init(now: @escaping @Sendable () -> UInt64 = { clock_gettime_nsec_np(CLOCK_MONOTONIC) }) {
         self.now = now
     }
 
-    func context(for tag: String) -> LAContext? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let session = sessions[tag] else { return nil }
-        guard session.expiresAt > now() else {
-            sessions[tag] = nil
-            session.context.invalidate()
-            return nil
+    func context(
+        tag: String,
+        publicKey: String,
+        duration: TimeInterval,
+        authenticate: @escaping @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext
+    ) async throws(DeviceSignerError) -> AuthenticatedContext {
+        if let session = sessions.removeValue(forKey: tag) {
+            if session.publicKey == publicKey, session.expiresAt > now() {
+                sessions[tag] = session
+                return session.context
+            }
+            session.context.context.invalidate()
         }
-        return session.context
+        let task: Task<AuthenticatedContext, Error>
+        if let check = checks[tag], check.publicKey == publicKey {
+            task = check.task
+        } else {
+            task = Task { try await authenticate() }
+            checks[tag] = (publicKey, task)
+        }
+        let result = await task.result
+        if checks[tag]?.task == task {
+            checks[tag] = nil
+        }
+        switch result {
+        case .success(let context):
+            sessions[tag] = Session(
+                publicKey: publicKey,
+                context: context,
+                expiresAt: now() + UInt64(duration * 1_000_000_000)
+            )
+            return context
+        case .failure(let error):
+            throw error as? DeviceSignerError ?? .biometricFailed
+        }
     }
 
-    func start(_ context: LAContext, for tag: String, duration: TimeInterval) {
-        lock.lock()
-        defer { lock.unlock() }
-        sessions[tag] = (context, now().addingTimeInterval(duration))
-    }
-
-    func end(for tag: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        sessions.removeValue(forKey: tag)?.context.invalidate()
+    func end(tag: String) {
+        sessions.removeValue(forKey: tag)?.context.context.invalidate()
     }
 }

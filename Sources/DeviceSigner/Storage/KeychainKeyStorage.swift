@@ -98,7 +98,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         let context = try await keychain.authenticationContext(tag: tag) ?? LAContext()
         guard let keyData = keychain.load(tag: tag, authContext: context),
               let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else {
-            keychain.endSession(tag: tag)
+            await keychain.endSession(tag: tag)
             throw DeviceSignerError.keyNotFound
         }
 
@@ -146,7 +146,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         switch biometricPolicy {
         case .none:
             return nil
-        case .always:
+        case .always, .session:
             return SecAccessControlCreateWithFlags(
                 nil,
                 kSecAttrAccessibleWhenUnlockedThisDeviceOnly,

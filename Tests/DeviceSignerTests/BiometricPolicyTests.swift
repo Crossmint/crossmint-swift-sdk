@@ -111,6 +111,34 @@ struct BiometricPolicyTests {
         #expect(authenticator.prompts == 2)
     }
 
+    @Test func sharesOneCheckBetweenConcurrentSignatures() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+        authenticator.promptDuration = 0.2
+
+        async let first = storage.signMessage(address: address, message: message)
+        async let second = storage.signMessage(address: address, message: message)
+        _ = try await (first, second)
+
+        #expect(authenticator.prompts == 1)
+    }
+
+    @Test func doesNotGiveAReplacedKeyTheCheckInProgress() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+        authenticator.promptDuration = 0.2
+
+        async let inFlight = storage.signMessage(address: address, message: message)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try await storage.deleteKey(address: address)
+        _ = try await storage.generateKey(address: address)
+        _ = try? await inFlight
+        authenticator.promptDuration = 0
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
     @Test func followsTheKeysPolicyWhicheverStorageSigns() async throws {
         _ = try await storage(.always).generateKey(address: address)
 

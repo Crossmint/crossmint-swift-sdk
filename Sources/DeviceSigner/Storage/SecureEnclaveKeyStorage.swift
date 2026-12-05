@@ -126,7 +126,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
                 key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
             }
         } catch {
-            keychain.endSession(tag: tag)
+            await keychain.endSession(tag: tag)
             throw DeviceSignerError.signingFailed(
                 operation: "Secure Enclave key reconstruction",
                 underlyingError: error
@@ -137,7 +137,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         do {
             ecdsaSignature = try key.signature(for: messageData)
         } catch {
-            keychain.endSession(tag: tag)
+            await keychain.endSession(tag: tag)
             throw DeviceSignerError.signingFailed(
                 operation: "Secure Enclave signature",
                 underlyingError: error
@@ -191,7 +191,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         switch biometricPolicy {
         case .none:
             flags = [.privateKeyUsage]
-        case .always:
+        case .always, .session:
             flags = [.privateKeyUsage, .biometryCurrentSet]
         }
         return SecAccessControlCreateWithFlags(
