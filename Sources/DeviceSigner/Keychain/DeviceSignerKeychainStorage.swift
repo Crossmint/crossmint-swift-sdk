@@ -216,12 +216,13 @@ package struct DeviceSignerKeychainStorage {
         let authenticator = authenticator
         let hadEnrollment = metadata.biometricEnrollment != nil
         let authenticate: @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext = {
-            do {
+            do throws(DeviceSignerError) {
                 let context = try await authenticator.authenticate(reason: "Sign with your wallet")
                 return AuthenticatedContext(context: context)
-            } catch .biometricNotEnrolled where hadEnrollment {
+            } catch {
                 // Removing every face or finger invalidates keys bound to the enrolled set.
-                throw .biometricKeyInvalidated
+                if case .biometricNotEnrolled = error, hadEnrollment { throw .biometricKeyInvalidated }
+                throw error
             }
         }
         let context: LAContext
