@@ -7,6 +7,7 @@
 
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 /// A ``DeviceSignerKeyStorage`` implementation backed by the iOS Secure Enclave.
@@ -148,10 +149,15 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     // MARK: - Private helper
 
     /// Signs a dummy payload to catch keys that parse but no longer work, as after a restore from backup.
-    /// Only called for keys without biometrics, where signing never shows a prompt.
+    /// The context forbids prompts, so a protected key whose metadata is unreadable reads as missing.
     private func usablePublicKey(_ keyData: Data) -> String? {
+        let context = LAContext()
+        context.interactionNotAllowed = true
         do {
-            let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
+            let key = try SecureEnclave.P256.Signing.PrivateKey(
+                dataRepresentation: keyData,
+                authenticationContext: context
+            )
             _ = try key.signature(for: Data([0x00]))
             return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
         } catch {
