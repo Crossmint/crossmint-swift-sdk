@@ -88,7 +88,7 @@ struct DeviceSignerKeychainStorageTests {
     func hasMatchingKeyTrueForPending() throws {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
         try keychain.save(Data("k".utf8), tag: pendingTag("PUB"))
-        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { _ in nil } == true)
+        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB", pendingKeyPolicy: .none) { _ in nil } == true)
     }
 
     @Test("hasMatchingKey is true for a key already mapped to an address")
@@ -96,22 +96,22 @@ struct DeviceSignerKeychainStorageTests {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
         let keyData = Data("mapped".utf8)
         try keychain.save(keyData, tag: walletTag("0xabc"))
-        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { $0 == keyData ? "PUB" : nil } == true)
+        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB", pendingKeyPolicy: .none) { $0 == keyData ? "PUB" : nil } == true)
     }
 
     @Test("hasMatchingKey is false when no key material is present")
     func hasMatchingKeyFalseWhenAbsent() {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
-        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { _ in nil } == false)
+        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB", pendingKeyPolicy: .none) { _ in nil } == false)
     }
 
     @Test("hasMatchingKey reflects real presence, not generation history")
     func hasMatchingKeyFalseAfterDeletion() throws {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
         try keychain.save(Data("k".utf8), tag: pendingTag("PUB"))
-        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { _ in nil } == true)
+        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB", pendingKeyPolicy: .none) { _ in nil } == true)
 
         try keychain.delete(tag: pendingTag("PUB"))
-        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { _ in nil } == false)
+        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB", pendingKeyPolicy: .none) { _ in nil } == false)
     }
 }

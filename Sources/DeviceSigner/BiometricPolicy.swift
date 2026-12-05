@@ -1,16 +1,20 @@
-//
-//  BiometricPolicy.swift
-//  CrossmintSDK
-//
-//  Created by Tomas Martins on 3/3/26.
-//
-
 import Foundation
 
-/// Determines when biometric authentication is required to use the device signing key.
-enum BiometricPolicy: Sendable {
-    /// No biometric prompt. The key is accessible whenever the device is unlocked.
+/// When Face ID or Touch ID is needed to sign with a device signer key.
+///
+/// The policy is fixed when the key is created: keys keep the policy they were created with,
+/// whatever policy the storage that later signs with them was configured with.
+/// Protected keys are bound to the biometrics enrolled at creation, so enrolling a new face or
+/// finger makes them unusable and the wallet needs a new device signer.
+///
+/// Apps that use Face ID must set `NSFaceIDUsageDescription` in their `Info.plist`.
+public enum BiometricPolicy: Sendable, Equatable {
+    /// No prompt. The key can sign whenever the device is unlocked.
     case none
-    /// Require Face ID or Touch ID on every signing operation.
+    /// Face ID or Touch ID on every signature.
     case always
+
+    var requiresBiometrics: Bool {
+        self != .none
+    }
 }

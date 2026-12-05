@@ -94,6 +94,17 @@ extension KeychainKeyStorage {
     ) -> KeychainKeyStorage {
         KeychainKeyStorage(store: store)
     }
+
+    package static func inMemory(
+        _ store: InMemoryKeychainItemStore,
+        biometricPolicy: BiometricPolicy,
+        authenticator: FakeBiometricAuthenticator
+    ) -> KeychainKeyStorage {
+        KeychainKeyStorage(
+            biometricPolicy: biometricPolicy,
+            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator)
+        )
+    }
 }
 
 extension SecureEnclaveKeyStorage {
@@ -102,5 +113,16 @@ extension SecureEnclaveKeyStorage {
         _ store: InMemoryKeychainItemStore = InMemoryKeychainItemStore()
     ) -> SecureEnclaveKeyStorage {
         SecureEnclaveKeyStorage(store: store)
+    }
+
+    package static func inMemory(
+        _ store: InMemoryKeychainItemStore,
+        biometricPolicy: BiometricPolicy,
+        authenticator: FakeBiometricAuthenticator
+    ) -> SecureEnclaveKeyStorage {
+        SecureEnclaveKeyStorage(
+            biometricPolicy: biometricPolicy,
+            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator)
+        )
     }
 }

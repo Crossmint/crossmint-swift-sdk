@@ -8,11 +8,12 @@ import TestsUtils
 struct BiometricKeyProbeTests {
     private let address = "7ZN9rAofFVVP1WKqfKozsVWQYcDj2u9juYyRkrKUVR8Y"
     private let store = InMemoryKeychainItemStore()
+    private let authenticator = FakeBiometricAuthenticator()
 
     private var walletTag: String { InMemoryKeychainItemStore.walletTag(address: address) }
 
     private func protectedStorage() -> KeychainKeyStorage {
-        KeychainKeyStorage(biometricPolicy: .always, store: store)
+        KeychainKeyStorage.inMemory(store, biometricPolicy: .always, authenticator: authenticator)
     }
 
     @Test func findsAProtectedKeyWithoutAuthenticating() async throws {
@@ -22,6 +23,7 @@ struct BiometricKeyProbeTests {
         #expect(await storage.getKey(address: address) == publicKey)
         #expect(storage.hasKey(publicKeyBase64: publicKey))
         #expect(store.authenticatedReads == 0)
+        #expect(authenticator.prompts == 0)
     }
 
     @Test func keepsTheProtectionWhenAPendingKeyIsMappedToTheWallet() async throws {
@@ -44,6 +46,7 @@ struct BiometricKeyProbeTests {
         let signature = try await storage.signMessage(address: address, message: message)
 
         #expect(store.authenticatedReads == 1)
+        #expect(authenticator.prompts == 1)
         #expect(P256SignatureCheck.verifies(
             r: signature.r, s: signature.s, publicKeyBase64: publicKey, messageBase64: message
         ))
@@ -83,7 +86,7 @@ struct BiometricKeyProbeTests {
 
     #if targetEnvironment(simulator)
     @Test func neverSignsToProbeAProtectedSecureEnclaveKey() async throws {
-        let storage = SecureEnclaveKeyStorage(biometricPolicy: .always, store: store)
+        let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: .always, authenticator: authenticator)
         let metadata = StoredKeyMetadata(publicKey: "BIOMETRIC", biometricPolicy: .always)
         try store.save(
             Data(repeating: 0xff, count: 8),
@@ -94,6 +97,7 @@ struct BiometricKeyProbeTests {
 
         #expect(await storage.getKey(address: address) == "BIOMETRIC")
         #expect(storage.hasKey(publicKeyBase64: "BIOMETRIC"))
+        #expect(authenticator.prompts == 0)
     }
     #endif
 

@@ -142,10 +142,7 @@ struct StoredKeyMetadata: Codable, Equatable {
 
     init(publicKey: String, biometricPolicy: BiometricPolicy) {
         self.publicKey = publicKey
-        switch biometricPolicy {
-        case .none: requiresBiometrics = false
-        case .always: requiresBiometrics = true
-        }
+        requiresBiometrics = biometricPolicy.requiresBiometrics
     }
 
     var biometricPolicy: BiometricPolicy {
@@ -158,9 +155,28 @@ package struct DeviceSignerKeychainStorage {
     package static let walletKeyPrefix = "crossmint.device.wallet."
 
     private let store: KeychainItemStore
+    private let authenticator: any BiometricAuthenticator
 
-    package init(store: any KeychainItemStore) {
+    package init(
+        store: any KeychainItemStore,
+        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator()
+    ) {
         self.store = store
+        self.authenticator = authenticator
+    }
+
+    /// Checks, before a protected key is created, that it will be usable.
+    func checkCanCreateKey(biometricPolicy: BiometricPolicy) throws(DeviceSignerError) {
+        guard biometricPolicy.requiresBiometrics else { return }
+        try authenticator.checkAvailability()
+    }
+
+    /// Returns the context to sign with under the key's own policy, prompting when it needs to.
+    /// `nil` for keys without biometrics.
+    func authenticationContext(tag: String) async throws(DeviceSignerError) -> LAContext? {
+        let policy = metadata(tag: tag)?.biometricPolicy ?? .none
+        guard policy.requiresBiometrics else { return nil }
+        return try await authenticator.authenticate(reason: "Sign with your wallet")
     }
 
     func save(
@@ -215,8 +231,20 @@ package struct DeviceSignerKeychainStorage {
         return reconstructPublicKey(keyData)
     }
 
-    func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (Data) -> String?) -> Bool {
-        if store.exists(tag: "\(Self.pendingKeyPrefix)\(publicKeyBase64)") { return true }
+    /// A pending key only matches when it was created with `pendingKeyPolicy`, so a key generated
+    /// under another policy is never reused for a new registration. Mapped keys keep their policy.
+    func hasMatchingKey(
+        publicKeyBase64: String,
+        pendingKeyPolicy: BiometricPolicy,
+        reconstructPublicKey: (Data) -> String?
+    ) -> Bool {
+        let pendingTag = "\(Self.pendingKeyPrefix)\(publicKeyBase64)"
+        if store.exists(tag: pendingTag) {
+            let requested = StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: pendingKeyPolicy)
+            let stored = metadata(tag: pendingTag)
+                ?? StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: .none)
+            if stored == requested { return true }
+        }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
             publicKey(tag: tag, reconstructPublicKey: reconstructPublicKey) == publicKeyBase64
         }
