@@ -26,7 +26,7 @@ struct SecureEnclaveKeyStorageTests {
 
     @Test func treatsAnItemTheEnclaveCannotUseAsMissingWhenReading() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store)
-        try store.save(Data(repeating: 0xff, count: 8), tag: walletTag, accessControl: nil)
+        try store.save(Data(repeating: 0xff, count: 8), tag: walletTag, accessControl: nil, metadata: nil)
 
         #expect(await storage.getKey(address: address) == nil)
         #expect(storage.hasKey(publicKeyBase64: "BAAA") == false)
@@ -34,7 +34,7 @@ struct SecureEnclaveKeyStorageTests {
 
     @Test func reportsSigningFailedWhenAskedToSignWithAnItemTheEnclaveCannotUse() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store)
-        try store.save(Data(repeating: 0xff, count: 8), tag: walletTag, accessControl: nil)
+        try store.save(Data(repeating: 0xff, count: 8), tag: walletTag, accessControl: nil, metadata: nil)
 
         await #expect {
             try await storage.signMessage(address: address, message: Data("m".utf8).base64EncodedString())

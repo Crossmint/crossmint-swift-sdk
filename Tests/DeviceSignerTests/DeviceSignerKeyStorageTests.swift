@@ -43,6 +43,31 @@ struct DeviceSignerKeychainStorageTests {
         #expect(keychain.load(tag: walletTag("0xabc")) == data)
     }
 
+    @Test("rename keeps the mapped key when the same pending key is mapped twice")
+    func renameTwiceKeepsTheMappedKey() throws {
+        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
+        let data = Data("private-key".utf8)
+        try keychain.save(data, tag: pendingTag("PUB"))
+
+        try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
+        try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
+
+        #expect(keychain.load(tag: walletTag("0xabc")) == data)
+    }
+
+    @Test("rename replaces a stale key already at the wallet-address tag")
+    func renameReplacesAStaleWalletKey() throws {
+        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
+        let data = Data("new-key".utf8)
+        try keychain.save(Data("stale-key".utf8), tag: walletTag("0xabc"))
+        try keychain.save(data, tag: pendingTag("PUB"))
+
+        try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
+
+        #expect(keychain.load(tag: pendingTag("PUB")) == nil)
+        #expect(keychain.load(tag: walletTag("0xabc")) == data)
+    }
+
     @Test("rename throws keyNotFound when no key exists anywhere")
     func renameThrowsKeyNotFoundWhenNothingPresent() {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())

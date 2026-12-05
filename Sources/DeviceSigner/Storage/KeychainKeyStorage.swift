@@ -7,6 +7,7 @@
 
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 /// A ``DeviceSignerKeyStorage`` implementation using P-256 keys stored in the Keychain.
@@ -25,13 +26,16 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         self.init(biometricPolicy: .none)
     }
 
-    init(biometricPolicy: BiometricPolicy) {
-        self.biometricPolicy = biometricPolicy
-        self.keychain = DeviceSignerKeychainStorage()
+    convenience init(biometricPolicy: BiometricPolicy) {
+        self.init(biometricPolicy: biometricPolicy, store: SystemKeychainItemStore())
     }
 
-    package init(store: any KeychainItemStore) {
-        self.biometricPolicy = .none
+    package convenience init(store: any KeychainItemStore) {
+        self.init(biometricPolicy: .none, store: store)
+    }
+
+    init(biometricPolicy: BiometricPolicy, store: any KeychainItemStore) {
+        self.biometricPolicy = biometricPolicy
         self.keychain = DeviceSignerKeychainStorage(store: store)
     }
 
@@ -51,7 +55,12 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         }
 
         // Store the 32-byte private key scalar
-        try keychain.save(key.rawRepresentation, tag: tag, accessControl: makeAccessControl())
+        try keychain.save(
+            key.rawRepresentation,
+            tag: tag,
+            accessControl: makeAccessControl(),
+            metadata: StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
+        )
 
         return publicKeyBase64
     }
@@ -64,12 +73,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func getKey(address: String) async -> String? {
-        let tag = "\(walletKeyPrefix)\(address)"
-        guard let keyData = keychain.load(tag: tag),
-              let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else {
-            return nil
-        }
-        return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
+        keychain.publicKey(tag: "\(walletKeyPrefix)\(address)", reconstructPublicKey: publicKey)
     }
 
     public func signMessage(
@@ -77,7 +81,9 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         message: String
     ) async throws(DeviceSignerError) -> (r: String, s: String) {
         let tag = "\(walletKeyPrefix)\(address)"
-        guard let keyData = keychain.load(tag: tag),
+        let context = LAContext()
+        context.localizedReason = "Sign with your wallet"
+        guard let keyData = keychain.load(tag: tag, authContext: context),
               let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else {
             throw DeviceSignerError.keyNotFound
         }
@@ -112,13 +118,15 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func hasKey(publicKeyBase64: String) -> Bool {
-        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64) { [self] keyData in
-            guard let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else { return nil }
-            return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
-        }
+        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64, reconstructPublicKey: publicKey)
     }
 
     // MARK: - Private helpers
+
+    private func publicKey(_ keyData: Data) -> String? {
+        guard let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else { return nil }
+        return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
+    }
 
     private func makeAccessControl() -> SecAccessControl? {
         switch biometricPolicy {
