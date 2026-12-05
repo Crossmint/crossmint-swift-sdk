@@ -27,10 +27,17 @@ public enum DeviceSignerError: Error, Sendable {
     /// Face ID or Touch ID didn't recognise the user, or is locked after too many attempts.
     /// The app can fall back to another signer, such as the wallet's recovery signer.
     case biometricFailed
-    /// The device has no Face ID or Touch ID enrolled or available, or no passcode set,
+    /// The device has no Face ID or Touch ID hardware available, or no passcode set,
     /// so a biometric key can't be created or used. The app can create the key with
     /// ``BiometricPolicy/none`` or use another signer.
     case biometricUnavailable
+    /// The device supports Face ID or Touch ID but no face or finger is enrolled, so a biometric
+    /// key can't be created or used. The app can ask the user to enrol one, create the key with
+    /// ``BiometricPolicy/none``, or use another signer.
+    case biometricNotEnrolled
+    /// The enrolled faces or fingers changed after the key was created, so the key can never sign
+    /// again. The wallet treats this as a lost key: recover it to register a new device key.
+    case biometricKeyInvalidated
 
     public var code: String {
         switch self {
@@ -42,6 +49,8 @@ public enum DeviceSignerError: Error, Sendable {
         case .biometricCancelled:   "DEVICE_SIGNER_BIOMETRIC_CANCELLED"
         case .biometricFailed:      "DEVICE_SIGNER_BIOMETRIC_FAILED"
         case .biometricUnavailable: "DEVICE_SIGNER_BIOMETRIC_UNAVAILABLE"
+        case .biometricNotEnrolled: "DEVICE_SIGNER_BIOMETRIC_NOT_ENROLLED"
+        case .biometricKeyInvalidated: "DEVICE_SIGNER_BIOMETRIC_KEY_INVALIDATED"
         }
     }
 
@@ -64,6 +73,10 @@ public enum DeviceSignerError: Error, Sendable {
             "Biometric authentication failed."
         case .biometricUnavailable:
             "Biometric authentication is not available on this device."
+        case .biometricNotEnrolled:
+            "No Face ID or Touch ID is enrolled on this device."
+        case .biometricKeyInvalidated:
+            "The device signer key was invalidated because the enrolled biometrics changed."
         }
     }
 
@@ -80,7 +93,11 @@ public enum DeviceSignerError: Error, Sendable {
         case .biometricFailed:
             "Ask the user to try again, or to unlock the device with the passcode if biometrics are locked."
         case .biometricUnavailable:
+            "Use a key without biometrics, or another signer."
+        case .biometricNotEnrolled:
             "Ask the user to set up Face ID or Touch ID, or use a key without biometrics."
+        case .biometricKeyInvalidated:
+            "Recover the wallet to register a new device signer key."
         case .signingFailed, .invalidMessage:
             nil
         }
@@ -112,7 +129,7 @@ extension DeviceSignerError {
     /// The stored key cannot sign any more: missing, or present but unusable by the Secure Enclave.
     package var isKeyLoss: Bool {
         switch self {
-        case .keyNotFound, .signingFailed: true
+        case .keyNotFound, .signingFailed, .biometricKeyInvalidated: true
         default: false
         }
     }

@@ -6,6 +6,8 @@ import LocalAuthentication
 package final class FakeBiometricAuthenticator: BiometricAuthenticator, @unchecked Sendable {
     package var availabilityError: DeviceSignerError?
     package var authenticationError: DeviceSignerError?
+    /// The enrolled faces or fingers; change it to simulate a new enrollment.
+    package var enrollment: Data? = Data("enrollment-1".utf8)
     package private(set) var prompts = 0
     /// How long the prompt stays up, so concurrent signatures overlap.
     package var promptDuration: TimeInterval = 0
@@ -16,6 +18,10 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
 
     package func checkAvailability() throws(DeviceSignerError) {
         if let availabilityError { throw availabilityError }
+    }
+
+    package func enrollmentState() -> Data? {
+        enrollment
     }
 
     package func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext {

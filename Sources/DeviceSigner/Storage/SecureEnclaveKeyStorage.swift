@@ -85,7 +85,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         try keychain.save(
             key.dataRepresentation,
             tag: tag,
-            metadata: StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
+            metadata: keychain.metadataForNewKey(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
         )
 
         return publicKeyBase64
@@ -127,10 +127,10 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
             }
         } catch {
             await keychain.endSession(tag: tag)
-            throw DeviceSignerError.signingFailed(
+            throw keychain.unusableKeyError(tag: tag, otherwise: .signingFailed(
                 operation: "Secure Enclave key reconstruction",
                 underlyingError: error
-            )
+            ))
         }
 
         let ecdsaSignature: P256.Signing.ECDSASignature
@@ -138,10 +138,10 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
             ecdsaSignature = try key.signature(for: messageData)
         } catch {
             await keychain.endSession(tag: tag)
-            throw DeviceSignerError.signingFailed(
+            throw keychain.unusableKeyError(tag: tag, otherwise: .signingFailed(
                 operation: "Secure Enclave signature",
                 underlyingError: error
-            )
+            ))
         }
 
         // rawRepresentation = 64 bytes: r (32) ‖ s (32)

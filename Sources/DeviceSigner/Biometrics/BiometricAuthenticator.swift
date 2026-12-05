@@ -7,6 +7,8 @@ private let logger = Logger(subsystem: "com.crossmint.devicesigner", category: "
 package protocol BiometricAuthenticator: Sendable {
     /// Checks, without a prompt, that Face ID or Touch ID can be used.
     func checkAvailability() throws(DeviceSignerError)
+    /// The current set of enrolled faces or fingers, read without a prompt. `nil` when unknown.
+    func enrollmentState() -> Data?
     /// Shows the biometric prompt and returns the context that passed it.
     func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext
 }
@@ -19,6 +21,13 @@ package struct SystemBiometricAuthenticator: BiometricAuthenticator {
         guard LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
             throw Self.deviceSignerError(from: error)
         }
+    }
+
+    package func enrollmentState() -> Data? {
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return nil }
+        // Changes whenever a face or finger is added or removed, as does a `.biometryCurrentSet` key.
+        return context.evaluatedPolicyDomainState
     }
 
     package func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext {
@@ -40,7 +49,9 @@ package struct SystemBiometricAuthenticator: BiometricAuthenticator {
         switch LAError.Code(rawValue: error.code) {
         case .userCancel, .systemCancel, .appCancel, .userFallback:
             return .biometricCancelled
-        case .biometryNotEnrolled, .biometryNotAvailable, .passcodeNotSet:
+        case .biometryNotEnrolled:
+            return .biometricNotEnrolled
+        case .biometryNotAvailable, .passcodeNotSet:
             return .biometricUnavailable
         default:
             return .biometricFailed

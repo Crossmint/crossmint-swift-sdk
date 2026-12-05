@@ -112,7 +112,9 @@ struct WalletDeviceSignerRecoveryTests {
         #expect(await wallet.needsRecovery())
     }
 
-    @Test(arguments: [DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable])
+    @Test(arguments: [
+        DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable, .biometricNotEnrolled
+    ])
     func keepsTheDeviceSignerWhenBiometricsDoNotPass(error: DeviceSignerError) async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()
@@ -127,6 +129,26 @@ struct WalletDeviceSignerRecoveryTests {
         }
 
         #expect(await wallet.needsRecovery() == false)
+    }
+
+    @Test func replacesTheDeviceKeyOnceTheEnrolledBiometricsInvalidateIt() async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
+        try await wallet.recover()
+        try await wallet.useSigner(.device)
+        let locator = try #require(await wallet.localDeviceSigner())
+        storage.signMessageError = .biometricKeyInvalidated
+
+        await #expect(throws: SignerError.self) {
+            try await wallet.makeSignRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
+        }
+        #expect(await wallet.needsRecovery())
+
+        try await wallet.recover()
+
+        #expect(await wallet.needsRecovery() == false)
+        #expect(walletService.addSignerCallCount == 2)
     }
 
     @Test func reportsADismissedPromptAsUserCancelled() async throws {
@@ -176,7 +198,9 @@ struct WalletDeviceSignerRecoveryTests {
         #expect(configured.pendingKeys.count + configured.keysByAddress.count == 1)
     }
 
-    @Test(arguments: [DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable])
+    @Test(arguments: [
+        DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable, .biometricNotEnrolled
+    ])
     func reportsWhyBiometricsStoppedTheDeviceKey(biometricError: DeviceSignerError) async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()

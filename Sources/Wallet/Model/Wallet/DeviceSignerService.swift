@@ -65,7 +65,7 @@ final class DeviceSignerService: Sendable {
         } catch {
             Logger.smartWallet.error(LogEvents.walletRegisterDeviceSignerError, attributes: ["error": "\(error)"])
             switch error {
-            case .biometricCancelled, .biometricFailed, .biometricUnavailable:
+            case .biometricCancelled, .biometricFailed, .biometricUnavailable, .biometricNotEnrolled:
                 throw WalletError.deviceSignerBiometrics(error)
             default:
                 throw WalletError.walletGeneric("Failed to generate device key: \(error)")

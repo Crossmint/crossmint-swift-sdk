@@ -140,11 +140,21 @@ struct StoredKeyMetadata: Codable, Equatable {
     let publicKey: String
     let requiresBiometrics: Bool
     let sessionDuration: TimeInterval?
+    /// The enrolled biometrics the key was created under. `nil` for keys created before the SDK
+    /// recorded it, or when it couldn't be read.
+    let biometricEnrollment: Data?
 
-    init(publicKey: String, biometricPolicy: BiometricPolicy) {
+    init(publicKey: String, biometricPolicy: BiometricPolicy, biometricEnrollment: Data? = nil) {
         self.publicKey = publicKey
         requiresBiometrics = biometricPolicy.requiresBiometrics
         sessionDuration = biometricPolicy.sessionDuration
+        self.biometricEnrollment = biometricPolicy.requiresBiometrics ? biometricEnrollment : nil
+    }
+
+    func hasSameKeyAndPolicy(as other: Self) -> Bool {
+        publicKey == other.publicKey
+            && requiresBiometrics == other.requiresBiometrics
+            && sessionDuration == other.sessionDuration
     }
 
     var biometricPolicy: BiometricPolicy {
@@ -177,14 +187,43 @@ package struct DeviceSignerKeychainStorage {
         try authenticator.checkAvailability()
     }
 
+    /// The metadata to store with a new key, bound to the biometrics enrolled now.
+    func metadataForNewKey(publicKey: String, biometricPolicy: BiometricPolicy) -> StoredKeyMetadata {
+        StoredKeyMetadata(
+            publicKey: publicKey,
+            biometricPolicy: biometricPolicy,
+            biometricEnrollment: biometricPolicy.requiresBiometrics ? authenticator.enrollmentState() : nil
+        )
+    }
+
+    /// The error for a protected key that passed its check but could not be used: when the enrolled
+    /// biometrics changed since the key was created, iOS has invalidated it. A changed enrollment
+    /// alone never rejects a key, since the recorded value can also change across iOS updates.
+    func unusableKeyError(tag: String, otherwise error: DeviceSignerError) -> DeviceSignerError {
+        guard let metadata = metadata(tag: tag),
+              metadata.requiresBiometrics,
+              let created = metadata.biometricEnrollment,
+              let current = authenticator.enrollmentState(),
+              created != current
+        else { return error }
+        return .biometricKeyInvalidated
+    }
+
     /// Returns the context to sign with under the key's own policy, prompting when it needs to.
     /// `nil` for keys without biometrics.
     func authenticationContext(tag: String) async throws(DeviceSignerError) -> LAContext? {
         guard let metadata = metadata(tag: tag), metadata.requiresBiometrics else { return nil }
         let authenticator = authenticator
+        let hadEnrollment = metadata.biometricEnrollment != nil
         let authenticate: @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext = {
-            let context = try await authenticator.authenticate(reason: "Sign with your wallet")
-            return AuthenticatedContext(context: context)
+            do throws(DeviceSignerError) {
+                let context = try await authenticator.authenticate(reason: "Sign with your wallet")
+                return AuthenticatedContext(context: context)
+            } catch {
+                // Removing every face or finger invalidates keys bound to the enrolled set.
+                if case .biometricNotEnrolled = error, hadEnrollment { throw .biometricKeyInvalidated }
+                throw error
+            }
         }
         let context: LAContext
         if let duration = metadata.biometricPolicy.sessionDuration {
@@ -273,7 +312,7 @@ package struct DeviceSignerKeychainStorage {
             let requested = StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: pendingKeyPolicy)
             let stored = metadata(tag: pendingTag)
                 ?? StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: .none)
-            if stored == requested { return true }
+            if stored.hasSameKeyAndPolicy(as: requested) { return true }
         }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
             publicKey(tag: tag, reconstructPublicKey: reconstructPublicKey) == publicKeyBase64
