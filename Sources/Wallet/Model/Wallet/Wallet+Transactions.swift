@@ -595,6 +595,8 @@ Transaction ID: \(createdTransaction?.id ?? "unknown")
                 default:
                     throw .transactionSigningFailed(error)
                 }
+            case .device(.biometricCancelled):
+                throw .userCancelled
             case .device(let deviceError):
                 throw .transactionSigningFailed(deviceError)
             case .signingFailed,

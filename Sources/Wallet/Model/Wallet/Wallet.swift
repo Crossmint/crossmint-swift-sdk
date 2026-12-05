@@ -39,6 +39,8 @@ open class Wallet: @unchecked Sendable {
     internal let signer: (any Signer)?
     internal let chain: Chain
     var deviceSignerKeyStorage: (any DeviceSignerKeyStorage)?
+    /// The storage passed to `CrossmintSDK.configure`, used when a device signer is added later.
+    var configuredDeviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
     var deviceSignerService: DeviceSignerService
     var signerRegistrationService: SignerRegistrationService
     let signerListService: SignerListService

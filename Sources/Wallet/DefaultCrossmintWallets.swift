@@ -106,6 +106,7 @@ public final class DefaultCrossmintWallets: CrossmintWallets, Sendable {
             options: options,
             deviceSignerStorage: deviceSignerStorage
         )
+        wallet.configuredDeviceSignerKeyStorage = deviceSignerKeyStorage
         wallet.selectedSigner = defaults.delegated
 
         for signer in [defaultSigner, defaults.delegated].compactMap({ $0 }) {
@@ -143,6 +144,7 @@ public final class DefaultCrossmintWallets: CrossmintWallets, Sendable {
             deviceSignerStorage: deviceSignerStorage,
             deviceSignerUnsupported: creation.deviceSignerRejected
         )
+        wallet.configuredDeviceSignerKeyStorage = deviceSignerKeyStorage
 
         await loadNonCustodialSigner(defaultSigner)
 
