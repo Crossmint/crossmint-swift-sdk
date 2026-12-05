@@ -26,13 +26,16 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         self.init(biometricPolicy: .none)
     }
 
-    init(biometricPolicy: BiometricPolicy) {
-        self.biometricPolicy = biometricPolicy
-        self.keychain = DeviceSignerKeychainStorage()
+    convenience init(biometricPolicy: BiometricPolicy) {
+        self.init(biometricPolicy: biometricPolicy, store: SystemKeychainItemStore())
     }
 
-    package init(store: any KeychainItemStore) {
-        self.biometricPolicy = .none
+    package convenience init(store: any KeychainItemStore) {
+        self.init(biometricPolicy: .none, store: store)
+    }
+
+    init(biometricPolicy: BiometricPolicy, store: any KeychainItemStore) {
+        self.biometricPolicy = biometricPolicy
         self.keychain = DeviceSignerKeychainStorage(store: store)
     }
 
@@ -70,7 +73,11 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
             tag = "\(pendingKeyPrefix)\(publicKeyBase64)"
         }
 
-        try keychain.save(key.dataRepresentation, tag: tag)
+        try keychain.save(
+            key.dataRepresentation,
+            tag: tag,
+            metadata: StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
+        )
 
         return publicKeyBase64
     }
@@ -83,11 +90,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func getKey(address: String) async -> String? {
-        let tag = "\(walletKeyPrefix)\(address)"
-        guard let keyData = keychain.load(tag: tag), let key = isUsable(keyData) else {
-            return nil
-        }
-        return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
+        keychain.publicKey(tag: "\(walletKeyPrefix)\(address)", reconstructPublicKey: usablePublicKey)
     }
 
     public func signMessage(
@@ -139,19 +142,18 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func hasKey(publicKeyBase64: String) -> Bool {
-        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64) { [self] keyData in
-            guard let key = isUsable(keyData) else { return nil }
-            return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
-        }
+        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64, reconstructPublicKey: usablePublicKey)
     }
 
     // MARK: - Private helper
 
-    private func isUsable(_ keyData: Data) -> SecureEnclave.P256.Signing.PrivateKey? {
+    /// Signs a dummy payload to catch keys that parse but no longer work, as after a restore from backup.
+    /// Only called for keys without biometrics, where signing never shows a prompt.
+    private func usablePublicKey(_ keyData: Data) -> String? {
         do {
             let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
             _ = try key.signature(for: Data([0x00]))
-            return key
+            return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
         } catch {
             return nil
         }

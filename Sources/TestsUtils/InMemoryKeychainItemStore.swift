@@ -5,6 +5,11 @@ import Security
 
 package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sendable {
     package private(set) var items: [String: Data] = [:]
+    package private(set) var metadataItems: [String: Data] = [:]
+    /// Tags saved with access control, which the system store won't read without authentication.
+    package private(set) var protectedTags: Set<String> = []
+    /// Reads of protected items given an authentication context: each would show a prompt on a device.
+    package private(set) var authenticatedReads = 0
     package var saveError: DeviceSignerError?
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
@@ -27,18 +32,53 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
         items[tag] = Data(repeating: 0xff, count: 8)
     }
 
-    package func save(_ data: Data, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
+    package func save(
+        _ data: Data,
+        tag: String,
+        accessControl: SecAccessControl?,
+        metadata: Data?
+    ) throws(DeviceSignerError) {
         if let saveError { throw saveError }
         items[tag] = data
+        metadataItems[tag] = metadata
+        if accessControl == nil {
+            protectedTags.remove(tag)
+        } else {
+            protectedTags.insert(tag)
+        }
     }
 
-    package func load(tag: String, prompt: String?, authContext: LAContext?) -> Data? {
-        locked ? nil : items[tag]
+    package func load(tag: String, authContext: LAContext?) -> Data? {
+        if locked { return nil }
+        if protectedTags.contains(tag) {
+            guard authContext != nil else { return nil }
+            authenticatedReads += 1
+        }
+        return items[tag]
+    }
+
+    package func metadata(tag: String) -> Data? {
+        metadataItems[tag]
+    }
+
+    package func exists(tag: String) -> Bool {
+        items[tag] != nil
+    }
+
+    package func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
+        guard let data = items.removeValue(forKey: oldTag) else { throw DeviceSignerError.keyNotFound }
+        items[newTag] = data
+        metadataItems[newTag] = metadataItems.removeValue(forKey: oldTag)
+        if protectedTags.remove(oldTag) != nil {
+            protectedTags.insert(newTag)
+        }
     }
 
     package func delete(tag: String) throws(DeviceSignerError) {
         if let deleteError { throw deleteError }
         items[tag] = nil
+        metadataItems[tag] = nil
+        protectedTags.remove(tag)
     }
 
     package func allTags(prefix: String) -> [String] {
