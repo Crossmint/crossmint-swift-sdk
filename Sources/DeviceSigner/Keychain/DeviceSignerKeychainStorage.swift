@@ -186,15 +186,23 @@ package struct DeviceSignerKeychainStorage {
             let context = try await authenticator.authenticate(reason: "Sign with your wallet")
             return AuthenticatedContext(context: context)
         }
-        guard let duration = metadata.biometricPolicy.sessionDuration else {
-            return try await authenticate().context
+        let context: LAContext
+        if let duration = metadata.biometricPolicy.sessionDuration {
+            context = try await sessions.context(
+                tag: tag,
+                publicKey: metadata.publicKey,
+                duration: duration,
+                authenticate: authenticate
+            ).context
+        } else {
+            context = try await authenticate().context
         }
-        return try await sessions.context(
-            tag: tag,
-            publicKey: metadata.publicKey,
-            duration: duration,
-            authenticate: authenticate
-        ).context
+        // The key may have been replaced while the prompt was up; the check was for the old one.
+        guard self.metadata(tag: tag)?.publicKey == metadata.publicKey else {
+            await sessions.end(tag: tag)
+            throw DeviceSignerError.keyNotFound
+        }
+        return context
     }
 
     func endSession(tag: String) async {

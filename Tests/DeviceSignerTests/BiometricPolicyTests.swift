@@ -126,14 +126,15 @@ struct BiometricPolicyTests {
     @Test func doesNotGiveAReplacedKeyTheCheckInProgress() async throws {
         let storage = storage(.session(duration: 60))
         _ = try await storage.generateKey(address: address)
-        authenticator.promptDuration = 0.2
+        let walletAddress = address
+        authenticator.whilePrompting = {
+            try? await storage.deleteKey(address: walletAddress)
+            _ = try? await storage.generateKey(address: walletAddress)
+        }
 
-        async let inFlight = storage.signMessage(address: address, message: message)
-        try await Task.sleep(nanoseconds: 50_000_000)
-        try await storage.deleteKey(address: address)
-        _ = try await storage.generateKey(address: address)
-        _ = try? await inFlight
-        authenticator.promptDuration = 0
+        await #expect(throws: DeviceSignerError.keyNotFound) {
+            _ = try await storage.signMessage(address: address, message: message)
+        }
         _ = try await storage.signMessage(address: address, message: message)
 
         #expect(authenticator.prompts == 2)

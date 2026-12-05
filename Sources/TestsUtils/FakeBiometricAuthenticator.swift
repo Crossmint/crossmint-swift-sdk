@@ -7,8 +7,10 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
     package var availabilityError: DeviceSignerError?
     package var authenticationError: DeviceSignerError?
     package private(set) var prompts = 0
-    /// How long the prompt stays up, so tests can act while it waits.
+    /// How long the prompt stays up, so concurrent signatures overlap.
     package var promptDuration: TimeInterval = 0
+    /// Runs while the prompt is up, before it returns.
+    package var whilePrompting: (@Sendable () async -> Void)?
 
     package init() {}
 
@@ -20,6 +22,10 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
         prompts += 1
         if promptDuration > 0 {
             try? await Task.sleep(nanoseconds: UInt64(promptDuration * 1_000_000_000))
+        }
+        if let whilePrompting {
+            self.whilePrompting = nil
+            await whilePrompting()
         }
         if let authenticationError { throw authenticationError }
         return LAContext()

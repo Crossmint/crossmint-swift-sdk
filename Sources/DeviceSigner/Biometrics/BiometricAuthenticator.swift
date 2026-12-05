@@ -98,10 +98,15 @@ package actor BiometricSessions {
             checks[tag] = (publicKey, task)
         }
         let result = await task.result
-        if checks[tag]?.task == task {
+        // Only the caller that still owns the check records it: after `end(tag:)` or a newer
+        // check, a late result must not become the session.
+        let ownsCheck = checks[tag]?.task == task
+        if ownsCheck {
             checks[tag] = nil
         }
         switch result {
+        case .success(let context) where !ownsCheck:
+            return context
         case .success(let context):
             sessions[tag] = Session(
                 publicKey: publicKey,
@@ -115,6 +120,7 @@ package actor BiometricSessions {
     }
 
     func end(tag: String) {
+        checks[tag] = nil
         sessions.removeValue(forKey: tag)?.context.context.invalidate()
     }
 }
