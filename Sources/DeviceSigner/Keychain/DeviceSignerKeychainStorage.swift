@@ -139,14 +139,17 @@ struct SystemKeychainItemStore: KeychainItemStore {
 struct StoredKeyMetadata: Codable, Equatable {
     let publicKey: String
     let requiresBiometrics: Bool
+    let sessionDuration: TimeInterval?
 
     init(publicKey: String, biometricPolicy: BiometricPolicy) {
         self.publicKey = publicKey
         requiresBiometrics = biometricPolicy.requiresBiometrics
+        sessionDuration = biometricPolicy.sessionDuration
     }
 
     var biometricPolicy: BiometricPolicy {
-        requiresBiometrics ? .always : .none
+        guard requiresBiometrics else { return .none }
+        return sessionDuration.map { .session(duration: $0) } ?? .always
     }
 }
 
@@ -156,13 +159,16 @@ package struct DeviceSignerKeychainStorage {
 
     private let store: KeychainItemStore
     private let authenticator: any BiometricAuthenticator
+    private let sessions: BiometricSessions
 
     package init(
         store: any KeychainItemStore,
-        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator()
+        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator(),
+        sessions: BiometricSessions = .shared
     ) {
         self.store = store
         self.authenticator = authenticator
+        self.sessions = sessions
     }
 
     /// Checks, before a protected key is created, that it will be usable.
@@ -174,9 +180,33 @@ package struct DeviceSignerKeychainStorage {
     /// Returns the context to sign with under the key's own policy, prompting when it needs to.
     /// `nil` for keys without biometrics.
     func authenticationContext(tag: String) async throws(DeviceSignerError) -> LAContext? {
-        let policy = metadata(tag: tag)?.biometricPolicy ?? .none
-        guard policy.requiresBiometrics else { return nil }
-        return try await authenticator.authenticate(reason: "Sign with your wallet")
+        guard let metadata = metadata(tag: tag), metadata.requiresBiometrics else { return nil }
+        let authenticator = authenticator
+        let authenticate: @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext = {
+            let context = try await authenticator.authenticate(reason: "Sign with your wallet")
+            return AuthenticatedContext(context: context)
+        }
+        let context: LAContext
+        if let duration = metadata.biometricPolicy.sessionDuration {
+            context = try await sessions.context(
+                tag: tag,
+                publicKey: metadata.publicKey,
+                duration: duration,
+                authenticate: authenticate
+            ).context
+        } else {
+            context = try await authenticate().context
+        }
+        // The key may have been replaced while the prompt was up; the check was for the old one.
+        guard self.metadata(tag: tag)?.publicKey == metadata.publicKey else {
+            await sessions.end(tag: tag)
+            throw DeviceSignerError.keyNotFound
+        }
+        return context
+    }
+
+    func endSession(tag: String) async {
+        await sessions.end(tag: tag)
     }
 
     func save(

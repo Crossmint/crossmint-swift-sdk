@@ -98,6 +98,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         let context = try await keychain.authenticationContext(tag: tag) ?? LAContext()
         guard let keyData = keychain.load(tag: tag, authContext: context),
               let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else {
+            await keychain.endSession(tag: tag)
             throw DeviceSignerError.keyNotFound
         }
 
@@ -119,7 +120,9 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func deleteKey(address: String) async throws(DeviceSignerError) {
-        try keychain.delete(tag: "\(walletKeyPrefix)\(address)")
+        let tag = "\(walletKeyPrefix)\(address)"
+        try keychain.delete(tag: tag)
+        await keychain.endSession(tag: tag)
     }
 
     public func deletePendingKey(publicKeyBase64: String) async throws(DeviceSignerError) {
@@ -145,7 +148,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         switch biometricPolicy {
         case .none:
             return nil
-        case .always:
+        case .always, .session:
             return SecAccessControlCreateWithFlags(
                 nil,
                 kSecAttrAccessibleWhenUnlockedThisDeviceOnly,

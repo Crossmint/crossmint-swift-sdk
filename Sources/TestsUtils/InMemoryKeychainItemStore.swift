@@ -9,7 +9,9 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     /// Tags saved with access control, which the system store won't read without authentication.
     package private(set) var protectedTags: Set<String> = []
     /// Reads of protected items given an authentication context: each would show a prompt on a device.
-    package private(set) var authenticatedReads = 0
+    package var authenticatedReads: Int { lock.withLock { reads } }
+    private var reads = 0
+    private let lock = NSLock()
     package var saveError: DeviceSignerError?
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
@@ -52,7 +54,7 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
         if locked { return nil }
         if protectedTags.contains(tag) {
             guard authContext != nil else { return nil }
-            authenticatedReads += 1
+            lock.withLock { reads += 1 }
         }
         return items[tag]
     }
@@ -98,11 +100,12 @@ extension KeychainKeyStorage {
     package static func inMemory(
         _ store: InMemoryKeychainItemStore,
         biometricPolicy: BiometricPolicy,
-        authenticator: FakeBiometricAuthenticator
+        authenticator: FakeBiometricAuthenticator,
+        sessions: BiometricSessions = BiometricSessions()
     ) -> KeychainKeyStorage {
         KeychainKeyStorage(
             biometricPolicy: biometricPolicy,
-            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator)
+            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator, sessions: sessions)
         )
     }
 }
@@ -118,11 +121,12 @@ extension SecureEnclaveKeyStorage {
     package static func inMemory(
         _ store: InMemoryKeychainItemStore,
         biometricPolicy: BiometricPolicy,
-        authenticator: FakeBiometricAuthenticator
+        authenticator: FakeBiometricAuthenticator,
+        sessions: BiometricSessions = BiometricSessions()
     ) -> SecureEnclaveKeyStorage {
         SecureEnclaveKeyStorage(
             biometricPolicy: biometricPolicy,
-            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator)
+            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator, sessions: sessions)
         )
     }
 }

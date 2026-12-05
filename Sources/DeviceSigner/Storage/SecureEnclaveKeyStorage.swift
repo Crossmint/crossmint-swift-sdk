@@ -126,6 +126,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
                 key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
             }
         } catch {
+            await keychain.endSession(tag: tag)
             throw DeviceSignerError.signingFailed(
                 operation: "Secure Enclave key reconstruction",
                 underlyingError: error
@@ -136,6 +137,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         do {
             ecdsaSignature = try key.signature(for: messageData)
         } catch {
+            await keychain.endSession(tag: tag)
             throw DeviceSignerError.signingFailed(
                 operation: "Secure Enclave signature",
                 underlyingError: error
@@ -150,7 +152,9 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func deleteKey(address: String) async throws(DeviceSignerError) {
-        try keychain.delete(tag: "\(walletKeyPrefix)\(address)")
+        let tag = "\(walletKeyPrefix)\(address)"
+        try keychain.delete(tag: tag)
+        await keychain.endSession(tag: tag)
     }
 
     public func deletePendingKey(publicKeyBase64: String) async throws(DeviceSignerError) {
@@ -189,7 +193,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         switch biometricPolicy {
         case .none:
             flags = [.privateKeyUsage]
-        case .always:
+        case .always, .session:
             flags = [.privateKeyUsage, .biometryCurrentSet]
         }
         return SecAccessControlCreateWithFlags(

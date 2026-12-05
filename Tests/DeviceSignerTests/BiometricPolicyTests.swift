@@ -10,9 +10,17 @@ struct BiometricPolicyTests {
     private let message = Data("approval-message".utf8).base64EncodedString()
     private let store = InMemoryKeychainItemStore()
     private let authenticator = FakeBiometricAuthenticator()
+    private let clock: TestClock
+    private let sessions: BiometricSessions
+
+    init() {
+        let clock = TestClock()
+        self.clock = clock
+        sessions = BiometricSessions(now: { clock.now })
+    }
 
     private func storage(_ policy: BiometricPolicy) -> KeychainKeyStorage {
-        KeychainKeyStorage.inMemory(store, biometricPolicy: policy, authenticator: authenticator)
+        KeychainKeyStorage.inMemory(store, biometricPolicy: policy, authenticator: authenticator, sessions: sessions)
     }
 
     @Test func signsWithoutAPromptUnderNone() async throws {
@@ -29,6 +37,104 @@ struct BiometricPolicyTests {
         _ = try await storage.generateKey(address: address)
 
         _ = try await storage.signMessage(address: address, message: message)
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test func promptsOnceWithinASession() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+
+        _ = try await storage.signMessage(address: address, message: message)
+        clock.advance(by: 59)
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 1)
+    }
+
+    @Test func promptsAgainOnceTheSessionExpires() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+
+        _ = try await storage.signMessage(address: address, message: message)
+        clock.advance(by: 60)
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test(arguments: [3600, TimeInterval.infinity])
+    func capsASessionAtTheSystemMaximum(duration: TimeInterval) async throws {
+        let storage = storage(.session(duration: duration))
+        _ = try await storage.generateKey(address: address)
+
+        _ = try await storage.signMessage(address: address, message: message)
+        clock.advance(by: BiometricPolicy.maximumSessionDuration)
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test(arguments: [0, -5, TimeInterval.nan, -TimeInterval.infinity])
+    func treatsANonPositiveSessionAsAlways(duration: TimeInterval) async throws {
+        let storage = storage(.session(duration: duration))
+        _ = try await storage.generateKey(address: address)
+
+        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test func doesNotShareASessionBetweenKeys() async throws {
+        let storage = storage(.session(duration: 60))
+        let otherAddress = "otherWalletAddress"
+        _ = try await storage.generateKey(address: address)
+        _ = try await storage.generateKey(address: otherAddress)
+
+        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await storage.signMessage(address: otherAddress, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test func endsTheSessionWhenTheKeyIsReplaced() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+        _ = try await storage.signMessage(address: address, message: message)
+
+        try await storage.deleteKey(address: address)
+        _ = try await storage.generateKey(address: address)
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test func sharesOneCheckBetweenConcurrentSignatures() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+        authenticator.promptDuration = 0.2
+
+        async let first = storage.signMessage(address: address, message: message)
+        async let second = storage.signMessage(address: address, message: message)
+        _ = try await (first, second)
+
+        #expect(authenticator.prompts == 1)
+    }
+
+    @Test func doesNotGiveAReplacedKeyTheCheckInProgress() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+        let walletAddress = address
+        authenticator.whilePrompting = {
+            try? await storage.deleteKey(address: walletAddress)
+            _ = try? await storage.generateKey(address: walletAddress)
+        }
+
+        await #expect(throws: DeviceSignerError.keyNotFound) {
+            _ = try await storage.signMessage(address: address, message: message)
+        }
         _ = try await storage.signMessage(address: address, message: message)
 
         #expect(authenticator.prompts == 2)
@@ -54,14 +160,27 @@ struct BiometricPolicyTests {
         let publicKey = try await storage(.none).generateKey(address: nil)
 
         #expect(storage(.always).hasKey(publicKeyBase64: publicKey) == false)
+        #expect(storage(.session(duration: 30)).hasKey(publicKeyBase64: publicKey) == false)
         #expect(storage(.none).hasKey(publicKeyBase64: publicKey))
     }
 
     @Test func reusesAPendingKeyCreatedUnderTheSamePolicy() async throws {
-        let publicKey = try await storage(.always).generateKey(address: nil)
+        let publicKey = try await storage(.session(duration: 900)).generateKey(address: nil)
 
-        #expect(storage(.always).hasKey(publicKeyBase64: publicKey))
-        #expect(storage(.none).hasKey(publicKeyBase64: publicKey) == false)
+        #expect(storage(.session(duration: 300)).hasKey(publicKeyBase64: publicKey))
+        #expect(storage(.session(duration: 60)).hasKey(publicKeyBase64: publicKey) == false)
+        #expect(storage(.always).hasKey(publicKeyBase64: publicKey) == false)
+    }
+
+    @Test func keepsTheSessionAfterTheKeyIsMappedToTheWallet() async throws {
+        let storage = storage(.session(duration: 60))
+        let publicKey = try await storage.generateKey(address: nil)
+
+        try await storage.mapAddressToKey(address: address, publicKeyBase64: publicKey)
+
+        let tag = InMemoryKeychainItemStore.walletTag(address: address)
+        let metadata = DeviceSignerKeychainStorage(store: store).metadata(tag: tag)
+        #expect(metadata?.biometricPolicy == .session(duration: 60))
     }
 
     @Test(arguments: [DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable])
@@ -75,6 +194,18 @@ struct BiometricPolicyTests {
         }
         #expect(store.authenticatedReads == 0)
         #expect(error.isKeyLoss == false)
+    }
+
+    @Test func doesNotStartASessionWhenTheCheckFails() async throws {
+        let storage = storage(.session(duration: 60))
+        _ = try await storage.generateKey(address: address)
+        authenticator.authenticationError = .biometricCancelled
+        _ = try? await storage.signMessage(address: address, message: message)
+
+        authenticator.authenticationError = nil
+        _ = try await storage.signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 2)
     }
 
     @Test func refusesToCreateABiometricKeyWithoutBiometrics() async throws {
@@ -94,6 +225,15 @@ struct BiometricPolicyTests {
         _ = try await storage.generateKey(address: address)
 
         #expect(store.tags.count == 1)
+    }
+
+    @Test func sharesASessionAcrossStorageInstances() async throws {
+        _ = try await storage(.session(duration: 60)).generateKey(address: address)
+
+        _ = try await storage(.session(duration: 60)).signMessage(address: address, message: message)
+        _ = try await storage(.none).signMessage(address: address, message: message)
+
+        #expect(authenticator.prompts == 1)
     }
 }
 
