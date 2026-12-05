@@ -108,7 +108,7 @@ struct BiometricErrorMappingTests {
         (LAError.Code.biometryNotAvailable.rawValue, .biometricUnavailable),
         (LAError.Code.passcodeNotSet.rawValue, .biometricUnavailable),
         (LAError.Code.authenticationFailed.rawValue, .biometricFailed),
-        (LAError.Code.biometryLockout.rawValue, .biometricFailed),
+        (LAError.Code.biometryLockout.rawValue, .biometricFailed)
     ])
     func mapsEachCode(code: Int, expected: DeviceSignerError) {
         let error = NSError(domain: LAErrorDomain, code: code)
