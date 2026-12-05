@@ -64,7 +64,12 @@ final class DeviceSignerService: Sendable {
             return publicKeyBase64
         } catch {
             Logger.smartWallet.error(LogEvents.walletRegisterDeviceSignerError, attributes: ["error": "\(error)"])
-            throw WalletError.walletGeneric("Failed to generate device key: \(error)")
+            switch error {
+            case .biometricCancelled, .biometricFailed, .biometricUnavailable:
+                throw WalletError.deviceSignerBiometrics(error)
+            default:
+                throw WalletError.walletGeneric("Failed to generate device key: \(error)")
+            }
         }
     }
 

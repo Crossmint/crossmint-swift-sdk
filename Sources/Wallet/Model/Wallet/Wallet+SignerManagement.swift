@@ -222,7 +222,7 @@ extension Wallet {
             let pendingTransactionId: String?
             switch config {
             case .device:
-                let storage = deviceSignerKeyStorage ?? .default
+                let storage = deviceSignerKeyStorage ?? configuredDeviceSignerKeyStorage
                 pendingTransactionId = try await registerDeviceSigner(
                     storage: storage,
                     approver: approver,
@@ -425,7 +425,7 @@ extension Wallet {
                     "Use the recovery signer or another registered signer instead."
             )
         }
-        let storage = deviceSignerKeyStorage ?? .default
+        let storage = deviceSignerKeyStorage ?? configuredDeviceSignerKeyStorage
         guard await storage.getKey(address: address) != nil else {
             throw .walletGeneric("No device key found for this wallet on this device. Call recover() first.")
         }
