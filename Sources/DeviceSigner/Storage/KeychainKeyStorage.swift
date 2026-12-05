@@ -67,7 +67,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
             key.rawRepresentation,
             tag: tag,
             accessControl: makeAccessControl(),
-            metadata: StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
+            metadata: keychain.metadataForNewKey(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
         )
 
         return publicKeyBase64

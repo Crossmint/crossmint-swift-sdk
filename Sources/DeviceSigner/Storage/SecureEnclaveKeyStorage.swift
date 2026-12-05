@@ -85,7 +85,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         try keychain.save(
             key.dataRepresentation,
             tag: tag,
-            metadata: StoredKeyMetadata(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
+            metadata: keychain.metadataForNewKey(publicKey: publicKeyBase64, biometricPolicy: biometricPolicy)
         )
 
         return publicKeyBase64
