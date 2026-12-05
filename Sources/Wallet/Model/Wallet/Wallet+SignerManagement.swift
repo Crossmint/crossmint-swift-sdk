@@ -98,7 +98,7 @@ extension Wallet {
             Logger.smartWallet.error(LogEvents.walletRecoverError, attributes: ["error": "\(error)"])
             throw error
         }
-        if _deviceKeyLost, await storage.getKey(address: address) != nil {
+        if _deviceKeyLost, !_deviceKeyInvalidated, await storage.getKey(address: address) != nil {
             Logger.smartWallet.info(LogEvents.walletRecoverDeviceKeyReadable)
             deviceKeyIsUsable()
             return nil
@@ -371,18 +371,21 @@ extension Wallet {
 
     /// The key this wallet trusted is not usable right now, so the next ``recover()`` (or the next
     /// operation, through `preAuthIfNeeded`) re-registers one, unless the key reads again by then:
-    /// a locked device reads as missing too.
+    /// a locked device reads as missing too. A key invalidated by a biometric change still reads,
+    /// so it is always replaced.
     private func markDeviceKeyLost(_ error: DeviceSignerError) {
         Logger.smartWallet.warning(LogEvents.walletDeviceKeyLost, attributes: ["error": "\(error)"])
         _needsRecovery = true
         _deviceSignerApproved = false
         _deviceKeyLost = true
+        if case .biometricKeyInvalidated = error { _deviceKeyInvalidated = true }
     }
 
     func deviceKeyIsUsable() {
         _needsRecovery = false
         _deviceSignerApproved = true
         _deviceKeyLost = false
+        _deviceKeyInvalidated = false
     }
 
     internal func preAuthIfNeeded() async throws(WalletError) {

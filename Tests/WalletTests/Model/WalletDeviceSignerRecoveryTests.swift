@@ -131,7 +131,7 @@ struct WalletDeviceSignerRecoveryTests {
         #expect(await wallet.needsRecovery() == false)
     }
 
-    @Test func recoversOnceTheEnrolledBiometricsInvalidateTheDeviceKey() async throws {
+    @Test func replacesTheDeviceKeyOnceTheEnrolledBiometricsInvalidateIt() async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()
         let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
@@ -143,8 +143,12 @@ struct WalletDeviceSignerRecoveryTests {
         await #expect(throws: SignerError.self) {
             try await wallet.makeSignRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
         }
-
         #expect(await wallet.needsRecovery())
+
+        try await wallet.recover()
+
+        #expect(await wallet.needsRecovery() == false)
+        #expect(walletService.addSignerCallCount == 2)
     }
 
     @Test func reportsADismissedPromptAsUserCancelled() async throws {
