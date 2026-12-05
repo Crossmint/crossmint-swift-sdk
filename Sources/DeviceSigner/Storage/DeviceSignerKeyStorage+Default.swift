@@ -9,7 +9,7 @@ extension DeviceSignerKeyStorage where Self == SecureEnclaveKeyStorage {
     /// creating keys that use `biometricPolicy`.
     ///
     /// ```swift
-    /// let storage: any DeviceSignerKeyStorage = .default(biometricPolicy: .always)
+    /// let storage: any DeviceSignerKeyStorage = .default(biometricPolicy: .session(duration: 60))
     /// ```
     public static func `default`(biometricPolicy: BiometricPolicy) -> DeviceSignerKeyStorage {
         let secureEnclaveStorage = SecureEnclaveKeyStorage(biometricPolicy: biometricPolicy)

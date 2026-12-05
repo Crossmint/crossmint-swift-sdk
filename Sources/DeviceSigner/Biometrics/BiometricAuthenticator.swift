@@ -47,3 +47,41 @@ package struct SystemBiometricAuthenticator: BiometricAuthenticator {
         }
     }
 }
+
+/// Biometric checks still within their session, shared by every storage so that a session
+/// started through one storage instance covers signatures made through another.
+package final class BiometricSessions: @unchecked Sendable {
+    package static let shared = BiometricSessions()
+
+    private let lock = NSLock()
+    private var sessions: [String: (context: LAContext, expiresAt: Date)] = [:]
+    private let now: @Sendable () -> Date
+
+    package init(now: @escaping @Sendable () -> Date = Date.init) {
+        self.now = now
+    }
+
+    func context(for tag: String) -> LAContext? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let session = sessions[tag] else { return nil }
+        guard session.expiresAt > now() else {
+            sessions[tag] = nil
+            session.context.invalidate()
+            return nil
+        }
+        return session.context
+    }
+
+    func start(_ context: LAContext, for tag: String, duration: TimeInterval) {
+        lock.lock()
+        defer { lock.unlock() }
+        sessions[tag] = (context, now().addingTimeInterval(duration))
+    }
+
+    func end(for tag: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        sessions.removeValue(forKey: tag)?.context.invalidate()
+    }
+}

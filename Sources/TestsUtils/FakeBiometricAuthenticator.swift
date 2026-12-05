@@ -20,3 +20,14 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
         return LAContext()
     }
 }
+
+/// A clock the test moves by hand.
+package final class TestClock: @unchecked Sendable {
+    package private(set) var now = Date(timeIntervalSince1970: 1_000_000)
+
+    package init() {}
+
+    package func advance(by seconds: TimeInterval) {
+        now = now.addingTimeInterval(seconds)
+    }
+}

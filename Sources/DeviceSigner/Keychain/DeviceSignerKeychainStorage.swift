@@ -139,14 +139,17 @@ struct SystemKeychainItemStore: KeychainItemStore {
 struct StoredKeyMetadata: Codable, Equatable {
     let publicKey: String
     let requiresBiometrics: Bool
+    let sessionDuration: TimeInterval?
 
     init(publicKey: String, biometricPolicy: BiometricPolicy) {
         self.publicKey = publicKey
         requiresBiometrics = biometricPolicy.requiresBiometrics
+        sessionDuration = biometricPolicy.sessionDuration
     }
 
     var biometricPolicy: BiometricPolicy {
-        requiresBiometrics ? .always : .none
+        guard requiresBiometrics else { return .none }
+        return sessionDuration.map { .session(duration: $0) } ?? .always
     }
 }
 
@@ -156,13 +159,16 @@ package struct DeviceSignerKeychainStorage {
 
     private let store: KeychainItemStore
     private let authenticator: any BiometricAuthenticator
+    private let sessions: BiometricSessions
 
     package init(
         store: any KeychainItemStore,
-        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator()
+        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator(),
+        sessions: BiometricSessions = .shared
     ) {
         self.store = store
         self.authenticator = authenticator
+        self.sessions = sessions
     }
 
     /// Checks, before a protected key is created, that it will be usable.
@@ -176,7 +182,16 @@ package struct DeviceSignerKeychainStorage {
     func authenticationContext(tag: String) async throws(DeviceSignerError) -> LAContext? {
         let policy = metadata(tag: tag)?.biometricPolicy ?? .none
         guard policy.requiresBiometrics else { return nil }
-        return try await authenticator.authenticate(reason: "Sign with your wallet")
+        if let context = sessions.context(for: tag) { return context }
+        let context = try await authenticator.authenticate(reason: "Sign with your wallet")
+        if let duration = policy.sessionDuration {
+            sessions.start(context, for: tag, duration: duration)
+        }
+        return context
+    }
+
+    func endSession(tag: String) {
+        sessions.end(for: tag)
     }
 
     func save(
@@ -186,6 +201,7 @@ package struct DeviceSignerKeychainStorage {
         metadata: StoredKeyMetadata? = nil
     ) throws(DeviceSignerError) {
         let encodedMetadata = metadata.flatMap { try? JSONEncoder().encode($0) }
+        sessions.end(for: tag)
         try store.save(data, tag: tag, accessControl: accessControl, metadata: encodedMetadata)
     }
 
@@ -200,6 +216,7 @@ package struct DeviceSignerKeychainStorage {
     }
 
     func delete(tag: String) throws(DeviceSignerError) {
+        sessions.end(for: tag)
         try store.delete(tag: tag)
     }
 

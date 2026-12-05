@@ -8,6 +8,40 @@ Take a look at the following screenshot to see a valid configuration. (As you ca
 
 [![Xcode screenshot showing the scheme configuration](/images/crossmint-demo-environment-setup.png)
 
+### Device Signer Biometrics
+Device signer keys sign without a prompt by default. To require Face ID or Touch ID, pass a `BiometricPolicy` when you configure the SDK:
+
+```swift
+CrossmintSDK.configure(
+    apiKey: apiKey,
+    deviceSignerKeyStorage: .default(biometricPolicy: .session(duration: 60))
+)
+```
+
+| Policy | Prompt |
+| --- | --- |
+| `.none` (default) | Never. |
+| `.always` | Every signature. |
+| `.session(duration:)` | Once, then the key signs without a prompt for `duration` seconds. |
+
+- The policy is fixed when a key is created. Existing keys keep theirs, and signing always follows the key's own policy, whichever storage signs.
+- iOS lets one biometric check last at most 300 seconds (`BiometricPolicy.maximumSessionDuration`). Longer sessions are capped at 300 seconds; zero or negative durations behave like `.always`. A session also ends when the app quits, the key is replaced, or a signature fails.
+- Looking a key up (`getKey`, `hasKey`) never shows a prompt.
+- Add `NSFaceIDUsageDescription` to your app's `Info.plist`. Without it, iOS terminates the app the first time it asks for Face ID.
+
+Handle the biometric errors so users aren't stuck:
+
+| Error | Meaning | Fallback |
+| --- | --- | --- |
+| `DeviceSignerError.biometricCancelled` | The user dismissed the prompt. Wallet transactions throw `TransactionError.userCancelled`. | Offer to try again. |
+| `DeviceSignerError.biometricFailed` | Not recognised, or biometrics are locked. | Try again, or sign with the wallet's recovery signer. |
+| `DeviceSignerError.biometricUnavailable` | No Face ID or Touch ID enrolled, or no passcode. Creating a protected key throws this too. | Use `.none` for this device, or another signer. |
+
+Common mistakes:
+- Missing `NSFaceIDUsageDescription`.
+- Expecting a new policy to apply to existing keys. Generate a new device signer to change it.
+- Enrolling a new face or finger makes protected keys unusable (`DeviceSignerError.keyNotFound` or `.signingFailed`), so keep a recovery signer on the wallet.
+
 ### How to Run Tests
 Run the unit suite with `make test`. It builds for the iOS simulator through `xcodebuild`, which is what CI runs.
 
