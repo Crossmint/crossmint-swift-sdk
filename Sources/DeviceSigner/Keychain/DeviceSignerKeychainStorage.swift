@@ -192,12 +192,15 @@ package struct DeviceSignerKeychainStorage {
     }
 
     func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
-        guard store.exists(tag: oldTag) else {
-            if store.exists(tag: newTag) { return }
-            throw DeviceSignerError.keyNotFound
+        do {
+            try store.rename(from: oldTag, to: newTag)
+        } catch .storageError(errSecDuplicateItem) {
+            try delete(tag: newTag)
+            try store.rename(from: oldTag, to: newTag)
+        } catch .storageError(errSecItemNotFound), .keyNotFound {
+            // Another caller may have mapped the same pending key first.
+            guard store.exists(tag: newTag) else { throw DeviceSignerError.keyNotFound }
         }
-        try delete(tag: newTag)
-        try store.rename(from: oldTag, to: newTag)
     }
 
     /// Returns the public key of the key stored under `tag` without showing a biometric prompt.

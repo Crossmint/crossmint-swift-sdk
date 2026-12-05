@@ -66,7 +66,10 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     }
 
     package func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
-        guard let data = items.removeValue(forKey: oldTag) else { throw DeviceSignerError.keyNotFound }
+        guard items[newTag] == nil else { throw DeviceSignerError.storageError(errSecDuplicateItem) }
+        guard let data = items.removeValue(forKey: oldTag) else {
+            throw DeviceSignerError.storageError(errSecItemNotFound)
+        }
         items[newTag] = data
         metadataItems[newTag] = metadataItems.removeValue(forKey: oldTag)
         if protectedTags.remove(oldTag) != nil {
