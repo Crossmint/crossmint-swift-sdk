@@ -18,13 +18,13 @@ CrossmintSDK.configure(
 )
 
 let wallet = try await CrossmintSDK.shared.crossmintWallets.createWallet(
-    chain: EVMChain.base,
+    chain: EVMChain.baseSepolia,
     recoveryMethods: [.email(email)],
     options: WalletOptions(deviceSigner: true)
 )
 ```
 
-The storage only sets the policy of device keys created from then on. Pass the same option to `getWallet(chain:options:)`. Without `deviceSigner: true`, no device key is created at wallet creation.
+The storage only sets the policy of device keys created from then on. Pass the same option to `getWallet(chain:options:)`. Without `deviceSigner: true` (or `.device` in `signers`), no device key is created at wallet creation.
 
 | Policy | Prompt |
 | --- | --- |
