@@ -62,5 +62,15 @@ struct SecureEnclaveKeyStorageTests {
             return operation == "Secure Enclave key reconstruction"
         }
     }
+
+    @Test func rejectsAMessageThatIsNotBase64WhenSigningWithAnMLDSA65Key() async throws {
+        let storage = SecureEnclaveKeyStorage.inMemory(store)
+        let item = KeychainItem(data: Data("enclave-key".utf8), algorithm: .mlDSA65)
+        try store.save(item, tag: walletTag, accessControl: nil)
+
+        await #expect(throws: DeviceSignerError.invalidMessage) {
+            try await storage.signature(for: "not base64!", address: address)
+        }
+    }
 }
 #endif
