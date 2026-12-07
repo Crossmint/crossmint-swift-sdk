@@ -67,7 +67,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         if let address {
             tag = "\(walletKeyPrefix)\(address)"
         } else {
-            tag = "\(pendingKeyPrefix)\(publicKeyBase64)"
+            tag = DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64)
         }
 
         try keychain.save(key.dataRepresentation, tag: tag)
@@ -77,14 +77,14 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
 
     public func mapAddressToKey(address: String, publicKeyBase64: String) async throws(DeviceSignerError) {
         try keychain.rename(
-            from: "\(pendingKeyPrefix)\(publicKeyBase64)",
+            from: DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64),
             to: "\(walletKeyPrefix)\(address)"
         )
     }
 
     public func getKey(address: String) async -> String? {
         let tag = "\(walletKeyPrefix)\(address)"
-        guard let keyData = keychain.load(tag: tag), let key = isUsable(keyData) else {
+        guard let keyData = keychain.load(tag: tag)?.data, let key = isUsable(keyData) else {
             return nil
         }
         return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
@@ -95,7 +95,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         message: String
     ) async throws(DeviceSignerError) -> (r: String, s: String) {
         let tag = "\(walletKeyPrefix)\(address)"
-        guard let keyData = keychain.load(tag: tag) else {
+        guard let keyData = keychain.load(tag: tag)?.data else {
             throw DeviceSignerError.keyNotFound
         }
 
@@ -135,12 +135,12 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func deletePendingKey(publicKeyBase64: String) async throws(DeviceSignerError) {
-        try keychain.delete(tag: "\(pendingKeyPrefix)\(publicKeyBase64)")
+        try keychain.delete(tag: DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64))
     }
 
     public func hasKey(publicKeyBase64: String) -> Bool {
-        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64) { [self] keyData in
-            guard let key = isUsable(keyData) else { return nil }
+        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64) { [self] item in
+            guard let key = isUsable(item.data) else { return nil }
             return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
         }
     }

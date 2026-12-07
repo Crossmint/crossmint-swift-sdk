@@ -29,7 +29,22 @@ struct DeviceSignerKeychainStorageTests {
         try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
 
         #expect(keychain.load(tag: pendingTag("PUB")) == nil)
-        #expect(keychain.load(tag: walletTag("0xabc")) == data)
+        #expect(keychain.load(tag: walletTag("0xabc"))?.data == data)
+    }
+
+    @Test("rename keeps the pending key when saving it under the wallet-address tag fails")
+    func renameKeepsPendingKeyWhenSaveFails() throws {
+        let store = InMemoryKeychainItemStore()
+        let keychain = DeviceSignerKeychainStorage(store: store)
+        let data = Data("private-key".utf8)
+        try keychain.save(data, tag: pendingTag("PUB"))
+        store.saveError = .storageError(errSecInteractionNotAllowed)
+
+        #expect(throws: DeviceSignerError.storageError(errSecInteractionNotAllowed)) {
+            try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
+        }
+
+        #expect(keychain.load(tag: pendingTag("PUB"))?.data == data)
     }
 
     @Test("rename is a no-op when the destination already holds a key")
@@ -40,7 +55,7 @@ struct DeviceSignerKeychainStorageTests {
 
         try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
 
-        #expect(keychain.load(tag: walletTag("0xabc")) == data)
+        #expect(keychain.load(tag: walletTag("0xabc"))?.data == data)
     }
 
     @Test("rename throws keyNotFound when no key exists anywhere")
@@ -71,7 +86,7 @@ struct DeviceSignerKeychainStorageTests {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
         let keyData = Data("mapped".utf8)
         try keychain.save(keyData, tag: walletTag("0xabc"))
-        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { $0 == keyData ? "PUB" : nil } == true)
+        #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { $0.data == keyData ? "PUB" : nil } == true)
     }
 
     @Test("hasMatchingKey is false when no key material is present")

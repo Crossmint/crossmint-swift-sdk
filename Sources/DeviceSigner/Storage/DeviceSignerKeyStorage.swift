@@ -26,7 +26,7 @@ public protocol DeviceSignerKeyStorage: Sendable {
     /// - Parameter address: The wallet address to associate the key with.
     ///   Pass `nil` when the address is not yet known (e.g., before wallet creation).
     ///   Call ``mapAddressToKey(address:publicKeyBase64:)`` once the address is available.
-    /// - Returns: The raw 64-byte public key (x‖y) encoded as a base64 string.
+    /// - Returns: The 65-byte uncompressed public key (0x04 ‖ x ‖ y), encoded as a base64 string.
     func generateKey(address: String?) async throws(DeviceSignerError) -> String
 
     /// Associates a previously generated pending key with a wallet address.
@@ -84,7 +84,6 @@ extension DeviceSignerKeyStorage {
 
 extension DeviceSignerKeyStorage {
     var walletKeyPrefix: String { "crossmint.device.wallet." }
-    var pendingKeyPrefix: String { "crossmint.device.pending." }
 
     func uncompressedPublicKey(from rawRepresentation: Data) -> String {
         (Data([0x04]) + rawRepresentation).base64EncodedString()
