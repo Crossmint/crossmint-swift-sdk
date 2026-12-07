@@ -63,6 +63,7 @@ struct SecureEnclaveKeyStorageTests {
         }
     }
 
+    @available(iOS 26, *)
     @Test func rejectsAMessageThatIsNotBase64WhenSigningWithAnMLDSA65Key() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store)
         let item = KeychainItem(data: Data("enclave-key".utf8), algorithm: .mlDSA65)
