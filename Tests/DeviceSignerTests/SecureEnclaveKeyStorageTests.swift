@@ -12,6 +12,7 @@ private let ML_DSA_65_PENDING_TAG =
 struct SecureEnclaveKeyStorageTests {
     private let address = "7ZN9rAofFVVP1WKqfKozsVWQYcDj2u9juYyRkrKUVR8Y"
     private let store = InMemoryKeychainItemStore()
+    private let unusableItem = KeychainItem(data: Data(repeating: 0xff, count: 8), algorithm: .p256)
 
     private var walletTag: String { "\(DeviceSignerKeychainStorage.walletKeyPrefix)\(address)" }
 
@@ -44,7 +45,7 @@ struct SecureEnclaveKeyStorageTests {
 
     @Test func treatsAnItemTheEnclaveCannotUseAsMissingWhenReading() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store)
-        try store.save(KeychainItem(data: Data(repeating: 0xff, count: 8), algorithm: .p256), tag: walletTag, accessControl: nil)
+        try store.save(unusableItem, tag: walletTag, accessControl: nil)
 
         #expect(await storage.getKey(address: address) == nil)
         #expect(storage.hasKey(publicKeyBase64: "BAAA") == false)
@@ -52,7 +53,7 @@ struct SecureEnclaveKeyStorageTests {
 
     @Test func reportsSigningFailedWhenAskedToSignWithAnItemTheEnclaveCannotUse() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store)
-        try store.save(KeychainItem(data: Data(repeating: 0xff, count: 8), algorithm: .p256), tag: walletTag, accessControl: nil)
+        try store.save(unusableItem, tag: walletTag, accessControl: nil)
 
         await #expect {
             try await storage.signMessage(address: address, message: Data("m".utf8).base64EncodedString())

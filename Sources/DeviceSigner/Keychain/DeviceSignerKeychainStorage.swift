@@ -65,7 +65,7 @@ struct SystemKeychainItemStore: KeychainItemStore {
         guard status == errSecSuccess, let attributes = result as? [CFString: Any] else { return nil }
         let algorithm: DeviceKeyAlgorithm?
         if let marker = attributes[kSecAttrGeneric] as? Data {
-            algorithm = DeviceKeyAlgorithm(rawValue: String(decoding: marker, as: UTF8.self))
+            algorithm = String(bytes: marker, encoding: .utf8).flatMap(DeviceKeyAlgorithm.init(rawValue:))
         } else {
             algorithm = .p256
         }

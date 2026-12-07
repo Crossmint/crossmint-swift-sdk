@@ -11,7 +11,9 @@ import Security
 
 @available(iOS 26, *)
 enum SecureEnclaveMLDSA65 {
-    static func generate(accessControl: SecAccessControl) throws(DeviceSignerError) -> SecureEnclave.MLDSA65.PrivateKey {
+    static func generate(
+        accessControl: SecAccessControl
+    ) throws(DeviceSignerError) -> SecureEnclave.MLDSA65.PrivateKey {
         let key: SecureEnclave.MLDSA65.PrivateKey
         do {
             key = try SecureEnclave.MLDSA65.PrivateKey(accessControl: accessControl)
@@ -35,7 +37,10 @@ enum SecureEnclaveMLDSA65 {
         do {
             key = try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: dataRepresentation)
         } catch {
-            throw DeviceSignerError.signingFailed(operation: "Secure Enclave key reconstruction", underlyingError: error)
+            throw DeviceSignerError.signingFailed(
+                operation: "Secure Enclave key reconstruction",
+                underlyingError: error
+            )
         }
         do {
             return try key.signature(for: message)
