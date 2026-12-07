@@ -25,6 +25,9 @@ struct SecureEnclaveKeyStorageTests {
             guard case .keyGenerationFailed = error as? DeviceSignerError else { return false }
             return true
         }
+        await #expect(throws: DeviceSignerError.keyGenerationFailed) {
+            try await storage.generateKey(address: address, algorithms: [.mlDSA65, .p256])
+        }
         #expect(store.tags.isEmpty)
     }
 
