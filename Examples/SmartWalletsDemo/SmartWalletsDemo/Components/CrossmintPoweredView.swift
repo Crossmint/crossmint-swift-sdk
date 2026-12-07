@@ -10,7 +10,7 @@ struct CrossmintPoweredView: View {
         HStack(spacing: spacing) {
             Image("crossmint-icon-gray")
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .scaledToFit()
                 .frame(height: height * 0.8)
 
             Text("Powered by crossmint")
