@@ -57,7 +57,7 @@ jobs:
     name: Integration tests (advisory)
     runs-on: xcode-27
     continue-on-error: true
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false && github.actor != 'dependabot[bot]'
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
