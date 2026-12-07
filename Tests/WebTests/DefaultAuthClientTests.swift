@@ -23,14 +23,14 @@ struct DefaultAuthClientTests {
 
     @Test func sendsOTPAndReturnsRequestId() async throws {
         let client = makeClient()
-        let request = try await client.sendOTP(to: "user@example.com")
+        let request = try await client.sendOTP(to: "user@paella.dev")
         #expect(request.requestId == "test-email-id")
     }
 
     @Test func normalizesEmailBeforeSending() async throws {
         let (client, authService) = makeClientWithService()
-        _ = try await client.sendOTP(to: "  USER@EXAMPLE.COM  ")
-        #expect(authService.validateEmailLastRequest?.email == "user@example.com")
+        _ = try await client.sendOTP(to: "  USER@PAELLA.DEV  ")
+        #expect(authService.validateEmailLastRequest?.email == "user@paella.dev")
     }
 
     @Test func rejectsInvalidEmail() async {
@@ -42,24 +42,24 @@ struct DefaultAuthClientTests {
 
     @Test func verifiesOTPWithValidCodeAndReturnsSession() async throws {
         let client = makeClient()
-        let request = try await client.sendOTP(to: "user@example.com")
+        let request = try await client.sendOTP(to: "user@paella.dev")
         let session = try await client.verifyOTP(code: "123456", requestId: request.requestId)
         #expect(session.jwt == "test-jwt")
-        #expect(session.user.email == "user@example.com")
+        #expect(session.user.email == "user@paella.dev")
     }
 
     @Test func verifiesOTPPassesCorrectRequestToService() async throws {
         let (client, authService) = makeClientWithService()
-        let request = try await client.sendOTP(to: "user@example.com")
+        let request = try await client.sendOTP(to: "user@paella.dev")
         _ = try await client.verifyOTP(code: "123456", requestId: request.requestId)
-        #expect(authService.validateTokenLastRequest?.email == "user@example.com")
+        #expect(authService.validateTokenLastRequest?.email == "user@paella.dev")
         #expect(authService.validateTokenLastRequest?.token == "123456")
         #expect(authService.validateTokenLastRequest?.emailID == request.requestId)
     }
 
     @Test func verifiesOTPEstablishesSessionWithCorrectOneTimeSecret() async throws {
         let (client, authService) = makeClientWithService()
-        let request = try await client.sendOTP(to: "user@example.com")
+        let request = try await client.sendOTP(to: "user@paella.dev")
         _ = try await client.verifyOTP(code: "123456", requestId: request.requestId)
         #expect(authService.refreshJWTLastRequest?.refresh == "test-secret")
     }
@@ -73,7 +73,7 @@ struct DefaultAuthClientTests {
 
     @Test func rejectsDoubleVerifyOfSameOTP() async throws {
         let client = makeClient()
-        let request = try await client.sendOTP(to: "user@example.com")
+        let request = try await client.sendOTP(to: "user@paella.dev")
         _ = try await client.verifyOTP(code: "123456", requestId: request.requestId)
         await #expect(throws: AuthError.self) {
             _ = try await client.verifyOTP(code: "123456", requestId: request.requestId)

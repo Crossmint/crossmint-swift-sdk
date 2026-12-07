@@ -10,17 +10,17 @@ struct CrossmintAuthManagerTests {
 
     @Test func rejectsEmptyOtpCode() async {
         await #expect(throws: AuthManagerError.invalidInput("OTP code cannot be empty")) {
-            _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "")
+            _ = try await authManager.confirmEmailOtp(email: "user@paella.dev", code: "")
         }
     }
 
     @Test func rejectsWhitespaceOtpCode() async {
         await #expect(throws: AuthManagerError.invalidInput("OTP code cannot be empty")) {
-            _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "   ")
+            _ = try await authManager.confirmEmailOtp(email: "user@paella.dev", code: "   ")
         }
     }
 
-    @Test(arguments: ["not-an-email", "", "user@", "@example.com"])
+    @Test(arguments: ["not-an-email", "", "user@", "@paella.dev"])
     func rejectsAnInvalidEmailBeforeCallingTheService(email: String) async {
         let authService = MockAuthService()
         let authManager = CrossmintAuthManager(authService: authService, secureStorage: MockSecureStorage())
@@ -32,17 +32,17 @@ struct CrossmintAuthManagerTests {
     }
 
     @Test func sendsOtpToValidEmail() async throws {
-        try await authManager.sendEmailOtp(email: "user@example.com")
+        try await authManager.sendEmailOtp(email: "user@paella.dev")
     }
 
     @Test func authenticatesWithValidOtpCode() async throws {
-        try await authManager.sendEmailOtp(email: "user@example.com")
-        _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "123456")
+        try await authManager.sendEmailOtp(email: "user@paella.dev")
+        _ = try await authManager.confirmEmailOtp(email: "user@paella.dev", code: "123456")
     }
 
     @Test func establishesSessionFromOneTimeSecret() async throws {
         let session = try await authManager.establishSession(oneTimeSecret: "test-secret")
         #expect(session.jwt == "test-jwt")
-        #expect(session.email == "user@example.com")
+        #expect(session.email == "user@paella.dev")
     }
 }

@@ -26,7 +26,7 @@ final class MockAuthService: AuthService, @unchecked Sendable {
     var refreshJWTResponse = RefreshJWTResponse(
         jwt: "test-jwt",
         refresh: .init(secret: "test-secret", expiresAt: Date().addingTimeInterval(3600)),
-        user: .init(id: "test-id", email: "user@example.com")
+        user: .init(id: "test-id", email: "user@paella.dev")
     )
     var validateEmailError: AuthError?
     var validateTokenError: AuthError?
