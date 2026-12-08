@@ -75,7 +75,7 @@ struct DeviceSignerKeyStorageDefaultsTests {
 
     @Test(arguments: [
         ("0x01", "0x" + String(repeating: "ab", count: 32)),
-        ("0x" + String(repeating: "zz", count: 32), "0x" + String(repeating: "ab", count: 32)),
+        ("0x" + String(repeating: "zz", count: 32), "0x" + String(repeating: "ab", count: 32))
     ])
     func reportsSigningFailedWhenRAndSAreNot32BytesOfHex(r: String, s: String) async {
         var storage = ThirdPartyKeyStorage()
