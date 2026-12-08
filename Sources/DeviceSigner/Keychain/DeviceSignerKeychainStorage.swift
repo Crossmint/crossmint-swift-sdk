@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import LocalAuthentication
 import OSLog
@@ -5,9 +6,19 @@ import Security
 
 private let logger = Logger(subsystem: "com.crossmint.devicesigner", category: "KeychainStorage")
 
+package struct KeychainItem: Sendable, Equatable {
+    package let data: Data
+    package let algorithm: DeviceKeyAlgorithm
+
+    package init(data: Data, algorithm: DeviceKeyAlgorithm) {
+        self.data = data
+        self.algorithm = algorithm
+    }
+}
+
 package protocol KeychainItemStore: Sendable {
-    func save(_ data: Data, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError)
-    func load(tag: String, prompt: String?, authContext: LAContext?) -> Data?
+    func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError)
+    func load(tag: String, prompt: String?, authContext: LAContext?) -> KeychainItem?
     func delete(tag: String) throws(DeviceSignerError)
     func allTags(prefix: String) -> [String]
 }
@@ -15,14 +26,17 @@ package protocol KeychainItemStore: Sendable {
 struct SystemKeychainItemStore: KeychainItemStore {
     private let service = "com.crossmint.devicesigner"
 
-    func save(_ data: Data, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
+    func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
         let deleteStatus = SecItemDelete(itemQuery(tag: tag) as CFDictionary)
         guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
             throw DeviceSignerError.storageError(deleteStatus)
         }
 
         var addQuery = itemQuery(tag: tag)
-        addQuery[kSecValueData] = data
+        addQuery[kSecValueData] = item.data
+        if item.algorithm != .p256 {
+            addQuery[kSecAttrGeneric] = Data(item.algorithm.rawValue.utf8)
+        }
         if let accessControl {
             addQuery[kSecAttrAccessControl] = accessControl
         } else {
@@ -34,9 +48,10 @@ struct SystemKeychainItemStore: KeychainItemStore {
         }
     }
 
-    func load(tag: String, prompt: String?, authContext: LAContext?) -> Data? {
+    func load(tag: String, prompt: String?, authContext: LAContext?) -> KeychainItem? {
         var query = itemQuery(tag: tag)
         query[kSecReturnData] = true
+        query[kSecReturnAttributes] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
         if let authContext {
             query[kSecUseAuthenticationContext] = authContext
@@ -47,8 +62,15 @@ struct SystemKeychainItemStore: KeychainItemStore {
         }
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess else { return nil }
-        return result as? Data
+        guard status == errSecSuccess, let attributes = result as? [CFString: Any] else { return nil }
+        let algorithm: DeviceKeyAlgorithm?
+        if let marker = attributes[kSecAttrGeneric] as? Data {
+            algorithm = String(bytes: marker, encoding: .utf8).flatMap(DeviceKeyAlgorithm.init(rawValue:))
+        } else {
+            algorithm = .p256
+        }
+        guard let data = attributes[kSecValueData] as? Data, let algorithm else { return nil }
+        return KeychainItem(data: data, algorithm: algorithm)
     }
 
     func delete(tag: String) throws(DeviceSignerError) {
@@ -102,11 +124,24 @@ package struct DeviceSignerKeychainStorage {
         self.store = store
     }
 
-    func save(_ data: Data, tag: String, accessControl: SecAccessControl? = nil) throws(DeviceSignerError) {
-        try store.save(data, tag: tag, accessControl: accessControl)
+    package static func pendingTag(publicKeyBase64: String) -> String {
+        guard let rawKey = Data(base64Encoded: publicKeyBase64),
+              DeviceKeyAlgorithm(publicKeyByteCount: rawKey.count) == .mlDSA65 else {
+            return pendingKeyPrefix + publicKeyBase64
+        }
+        return pendingKeyPrefix + SHA256.hash(data: rawKey).map { String(format: "%02x", $0) }.joined()
     }
 
-    func load(tag: String, prompt: String? = nil, authContext: LAContext? = nil) -> Data? {
+    func save(
+        _ data: Data,
+        tag: String,
+        algorithm: DeviceKeyAlgorithm = .p256,
+        accessControl: SecAccessControl? = nil
+    ) throws(DeviceSignerError) {
+        try store.save(KeychainItem(data: data, algorithm: algorithm), tag: tag, accessControl: accessControl)
+    }
+
+    func load(tag: String, prompt: String? = nil, authContext: LAContext? = nil) -> KeychainItem? {
         store.load(tag: tag, prompt: prompt, authContext: authContext)
     }
 
@@ -119,19 +154,19 @@ package struct DeviceSignerKeychainStorage {
     }
 
     func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
-        guard let data = load(tag: oldTag) else {
+        guard let item = load(tag: oldTag) else {
             if load(tag: newTag) != nil { return }
             throw DeviceSignerError.keyNotFound
         }
+        try store.save(item, tag: newTag, accessControl: nil)
         try delete(tag: oldTag)
-        try save(data, tag: newTag)
     }
 
-    func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (Data) -> String?) -> Bool {
-        if load(tag: "\(Self.pendingKeyPrefix)\(publicKeyBase64)") != nil { return true }
+    func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (KeychainItem) -> String?) -> Bool {
+        if load(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64)) != nil { return true }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
-            guard let keyData = load(tag: tag) else { return false }
-            return reconstructPublicKey(keyData) == publicKeyBase64
+            guard let item = load(tag: tag) else { return false }
+            return reconstructPublicKey(item) == publicKeyBase64
         }
     }
 }
