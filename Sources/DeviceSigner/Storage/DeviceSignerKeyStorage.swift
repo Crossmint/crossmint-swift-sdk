@@ -5,6 +5,7 @@
 //  Created by Tomas Martins on 3/3/26.
 //
 
+import CryptoKit
 import Foundation
 import Security
 
@@ -14,9 +15,11 @@ import UIKit
 
 /// Storage abstraction for device signer keys.
 ///
-/// Manages the full lifecycle of a P-256 signing key tied to a wallet address:
+/// Manages the full lifecycle of a signing key tied to a wallet address:
 /// generation, retrieval, signing, and deletion.
 ///
+/// Storages that only create P-256 keys can rely on the default implementations of
+/// ``generateKey(address:allowing:)`` and ``sign(message:address:)``.
 public protocol DeviceSignerKeyStorage: Sendable {
     /// Returns `true` if this storage backend is available on the current device.
     func isAvailable() -> Bool
@@ -29,6 +32,19 @@ public protocol DeviceSignerKeyStorage: Sendable {
     /// - Returns: The 65-byte uncompressed public key (0x04 ‖ x ‖ y), encoded as a base64 string.
     func generateKey(address: String?) async throws(DeviceSignerError) -> String
 
+    /// Creates a key of the first type in the list that this device supports.
+    ///
+    /// - Parameters:
+    ///   - address: The wallet address for the key. Pass `nil` before the wallet has an address.
+    ///     Then call ``mapAddressToKey(address:publicKeyBase64:)``.
+    ///   - algorithms: The key types that the wallet accepts, in order of preference.
+    /// - Returns: The new key and its type.
+    /// - Throws: ``DeviceSignerError/keyGenerationFailed`` when this device supports no type in the list.
+    func generateKey(
+        address: String?,
+        allowing algorithms: [DeviceKeyAlgorithm]
+    ) async throws(DeviceSignerError) -> DeviceKey
+
     /// Associates a previously generated pending key with a wallet address.
     ///
     /// Call this after wallet creation to rename the Keychain item from the pending tag
@@ -36,7 +52,8 @@ public protocol DeviceSignerKeyStorage: Sendable {
     ///
     /// - Parameters:
     ///   - address: The on-chain wallet address.
-    ///   - publicKeyBase64: The base64-encoded public key returned by ``generateKey(address:)``.
+    ///   - publicKeyBase64: The base64-encoded public key returned by ``generateKey(address:)``
+    ///     or ``generateKey(address:allowing:)``.
     func mapAddressToKey(address: String, publicKeyBase64: String) async throws(DeviceSignerError)
 
     /// Returns the base64-encoded public key for the given wallet address, or `nil` if not found.
@@ -53,6 +70,14 @@ public protocol DeviceSignerKeyStorage: Sendable {
         message: String
     ) async throws(DeviceSignerError) -> (r: String, s: String)
 
+    /// Signs a message with the key of a wallet address.
+    ///
+    /// - Parameters:
+    ///   - message: The message to sign, encoded as base64.
+    ///   - address: The wallet address of the key.
+    /// - Returns: The raw signature and the type of the key that made it.
+    func sign(message: String, address: String) async throws(DeviceSignerError) -> DeviceKeySignature
+
     /// Deletes the signing key for the given wallet address from the Keychain.
     func deleteKey(address: String) async throws(DeviceSignerError)
 
@@ -65,7 +90,7 @@ public protocol DeviceSignerKeyStorage: Sendable {
     /// Use this during wallet initialisation to check whether any of the wallet's registered
     /// device signers belongs to the current device.
     ///
-    /// - Parameter publicKeyBase64: The base64-encoded 65-byte uncompressed public key (0x04 ‖ x ‖ y).
+    /// - Parameter publicKeyBase64: The base64-encoded public key.
     func hasKey(publicKeyBase64: String) -> Bool
 
     /// A human-readable name for this device, used to label the device signer in the API.
@@ -79,6 +104,38 @@ extension DeviceSignerKeyStorage {
         #else
         "Unknown Device"
         #endif
+    }
+}
+
+extension DeviceSignerKeyStorage {
+    public func generateKey(
+        address: String?,
+        allowing algorithms: [DeviceKeyAlgorithm]
+    ) async throws(DeviceSignerError) -> DeviceKey {
+        guard algorithms.contains(.p256) else { throw DeviceSignerError.keyGenerationFailed }
+        return DeviceKey(publicKeyBase64: try await generateKey(address: address), algorithm: .p256)
+    }
+
+    public func sign(message: String, address: String) async throws(DeviceSignerError) -> DeviceKeySignature {
+        let signature = try await signMessage(address: address, message: message)
+        guard let r = scalar(fromHex: signature.r), let s = scalar(fromHex: signature.s) else {
+            throw DeviceSignerError.signingFailed(
+                operation: "Signature encoding",
+                underlyingError: CryptoKitError.incorrectParameterSize
+            )
+        }
+        return DeviceKeySignature(base64: (r + s).base64EncodedString(), algorithm: .p256)
+    }
+
+    private func scalar(fromHex hex: String) -> Data? {
+        let digits = Array(hex.hasPrefix("0x") ? hex.dropFirst(2) : Substring(hex))
+        guard digits.count == 64 else { return nil }
+        var bytes = Data(capacity: 32)
+        for index in stride(from: 0, to: digits.count, by: 2) {
+            guard let byte = UInt8(String(digits[index...index + 1]), radix: 16) else { return nil }
+            bytes.append(byte)
+        }
+        return bytes
     }
 }
 
