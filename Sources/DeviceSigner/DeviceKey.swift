@@ -11,4 +11,12 @@ public struct DeviceKey: Sendable, Hashable {
     public let publicKeyBase64: String
     /// The type of the key.
     public let algorithm: DeviceKeyAlgorithm
+
+    /// Creates a key value.
+    ///
+    /// Use it when your storage implements ``DeviceSignerKeyStorage/generateKey(address:allowing:)``.
+    public init(publicKeyBase64: String, algorithm: DeviceKeyAlgorithm) {
+        self.publicKeyBase64 = publicKeyBase64
+        self.algorithm = algorithm
+    }
 }
