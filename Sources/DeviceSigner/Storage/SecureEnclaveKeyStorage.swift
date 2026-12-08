@@ -17,7 +17,7 @@ import Security
 ///
 /// The `DeviceSignerKeyStorage.default` property selects this implementation automatically
 /// when Secure Enclave is available, and falls back to ``KeychainKeyStorage`` when it is not.
-public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage, MultiAlgorithmDeviceKeyStorage {
+public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     private let keychain: DeviceSignerKeychainStorage
     private let biometricPolicy: BiometricPolicy
 
@@ -143,10 +143,6 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage, MultiAlgorit
             throw DeviceSignerError.invalidMessage
         }
         return try SecureEnclaveMLDSA65.sign(messageData, with: item.data).base64EncodedString()
-    }
-
-    package func publicKeys() async -> [String] {
-        keychain.publicKeys(reconstructPublicKey: publicKeyBase64(of:))
     }
 
     private func p256Signature(for message: String, keyData: Data) throws(DeviceSignerError) -> Data {
