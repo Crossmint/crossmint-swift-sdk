@@ -13,6 +13,7 @@ import TestsUtils
 
 private struct ThirdPartyKeyStorage: DeviceSignerKeyStorage {
     let key = P256.Signing.PrivateKey()
+    var fixedComponents: (r: String, s: String)?
 
     var publicKeyBase64: String { key.publicKey.x963Representation.base64EncodedString() }
 
@@ -25,6 +26,7 @@ private struct ThirdPartyKeyStorage: DeviceSignerKeyStorage {
     func getKey(address: String) async -> String? { publicKeyBase64 }
 
     func signMessage(address: String, message: String) async throws(DeviceSignerError) -> (r: String, s: String) {
+        if let fixedComponents { return fixedComponents }
         guard let messageData = Data(base64Encoded: message),
               let signature = try? key.signature(for: messageData) else {
             throw DeviceSignerError.invalidMessage
@@ -69,5 +71,21 @@ struct DeviceSignerKeyStorageDefaultsTests {
         #expect(P256SignatureCheck.verifies(
             signatureBase64: signature.base64, publicKeyBase64: storage.publicKeyBase64, messageBase64: message
         ))
+    }
+
+    @Test(arguments: [
+        ("0x01", "0x" + String(repeating: "ab", count: 32)),
+        ("0x" + String(repeating: "zz", count: 32), "0x" + String(repeating: "ab", count: 32)),
+    ])
+    func reportsSigningFailedWhenRAndSAreNot32BytesOfHex(r: String, s: String) async {
+        var storage = ThirdPartyKeyStorage()
+        storage.fixedComponents = (r: r, s: s)
+
+        await #expect {
+            try await storage.sign(message: Data("m".utf8).base64EncodedString(), address: address)
+        } throws: { error in
+            guard case .signingFailed(let operation, _) = error as? DeviceSignerError else { return false }
+            return operation == "Signature encoding"
+        }
     }
 }
