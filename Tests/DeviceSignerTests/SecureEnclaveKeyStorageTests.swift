@@ -27,7 +27,7 @@ struct SecureEnclaveKeyStorageTests {
             return true
         }
         await #expect(throws: DeviceSignerError.keyGenerationFailed) {
-            try await storage.generateKey(address: address, algorithms: [.mlDSA65, .p256])
+            try await storage.generateKey(address: address, allowing: [.mlDSA65, .p256])
         }
         #expect(store.tags.isEmpty)
     }
@@ -70,7 +70,7 @@ struct SecureEnclaveKeyStorageTests {
         try store.save(item, tag: walletTag, accessControl: nil)
 
         await #expect(throws: DeviceSignerError.invalidMessage) {
-            try await storage.signature(for: "not base64!", address: address)
+            try await storage.sign(message: "not base64!", address: address)
         }
     }
 }

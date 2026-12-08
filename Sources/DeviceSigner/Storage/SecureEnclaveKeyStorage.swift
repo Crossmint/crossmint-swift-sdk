@@ -11,9 +11,11 @@ import Security
 
 /// A ``DeviceSignerKeyStorage`` implementation backed by the iOS Secure Enclave.
 ///
-/// Keys are non-extractable P-256 private keys generated and stored directly in the
+/// Keys are non-extractable private keys generated and stored directly in the
 /// Secure Enclave hardware. Signing operations execute inside the enclave; the raw key
 /// material never leaves the chip.
+///
+/// On iOS 26 and later, ``generateKey(address:allowing:)`` can also create ML-DSA-65 keys.
 ///
 /// The `DeviceSignerKeyStorage.default` property selects this implementation automatically
 /// when Secure Enclave is available, and falls back to ``KeychainKeyStorage`` when it is not.
@@ -75,16 +77,24 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         return publicKeyBase64
     }
 
-    package func generateKey(
+    public func generateKey(
         address: String?,
-        algorithms: [DeviceKeyAlgorithm]
-    ) async throws(DeviceSignerError) -> String {
-        if algorithms.first == .mlDSA65, isAvailable(), #available(iOS 26, *),
-           let publicKeyBase64 = try? generateMLDSA65Key(address: address) {
-            return publicKeyBase64
+        allowing algorithms: [DeviceKeyAlgorithm]
+    ) async throws(DeviceSignerError) -> DeviceKey {
+        for algorithm in algorithms {
+            switch algorithm {
+            case .mlDSA65:
+                if #available(iOS 26, *), isAvailable(),
+                   let publicKeyBase64 = try? generateMLDSA65Key(address: address) {
+                    return DeviceKey(publicKeyBase64: publicKeyBase64, algorithm: .mlDSA65)
+                }
+            case .p256:
+                if let publicKeyBase64 = try? await generateKey(address: address) {
+                    return DeviceKey(publicKeyBase64: publicKeyBase64, algorithm: .p256)
+                }
+            }
         }
-        guard algorithms.contains(.p256) else { throw DeviceSignerError.keyGenerationFailed }
-        return try await generateKey(address: address)
+        throw DeviceSignerError.keyGenerationFailed
     }
 
     @available(iOS 26, *)
@@ -128,21 +138,22 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         return (r: rHex, s: sHex)
     }
 
-    package func signature(for message: String, address: String) async throws(DeviceSignerError) -> String {
+    public func sign(message: String, address: String) async throws(DeviceSignerError) -> DeviceKeySignature {
         guard let item = keychain.load(tag: "\(walletKeyPrefix)\(address)") else {
             throw DeviceSignerError.keyNotFound
         }
-        guard item.algorithm == .mlDSA65 else {
-            throw DeviceSignerError.signingFailed(
-                operation: "Secure Enclave key reconstruction",
-                underlyingError: CryptoKitError.incorrectKeySize
-            )
+        switch item.algorithm {
+        case .p256:
+            let raw = try p256Signature(for: message, keyData: item.data)
+            return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: .p256)
+        case .mlDSA65:
+            guard #available(iOS 26, *) else { throw DeviceSignerError.keyNotFound }
+            guard let messageData = Data(base64Encoded: message) else {
+                throw DeviceSignerError.invalidMessage
+            }
+            let raw = try SecureEnclaveMLDSA65.sign(messageData, with: item.data)
+            return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: .mlDSA65)
         }
-        guard #available(iOS 26, *) else { throw DeviceSignerError.keyNotFound }
-        guard let messageData = Data(base64Encoded: message) else {
-            throw DeviceSignerError.invalidMessage
-        }
-        return try SecureEnclaveMLDSA65.sign(messageData, with: item.data).base64EncodedString()
     }
 
     private func p256Signature(for message: String, keyData: Data) throws(DeviceSignerError) -> Data {
