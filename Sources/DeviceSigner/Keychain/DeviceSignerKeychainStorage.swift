@@ -163,6 +163,12 @@ package struct DeviceSignerKeychainStorage {
         try delete(tag: oldTag)
     }
 
+    func publicKeys(reconstructPublicKey: (KeychainItem) -> String?) -> [String] {
+        (allTags(prefix: Self.pendingKeyPrefix) + allTags(prefix: Self.walletKeyPrefix))
+            .compactMap { load(tag: $0) }
+            .compactMap(reconstructPublicKey)
+    }
+
     func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (KeychainItem) -> String?) -> Bool {
         if load(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64)) != nil { return true }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in

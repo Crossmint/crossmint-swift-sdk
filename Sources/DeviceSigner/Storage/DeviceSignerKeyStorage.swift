@@ -97,6 +97,10 @@ public protocol DeviceSignerKeyStorage: Sendable {
     @MainActor var deviceName: String { get }
 }
 
+package protocol DeviceKeyListing: DeviceSignerKeyStorage {
+    func publicKeys() -> [String]
+}
+
 extension DeviceSignerKeyStorage {
     @MainActor public var deviceName: String {
         #if canImport(UIKit)
