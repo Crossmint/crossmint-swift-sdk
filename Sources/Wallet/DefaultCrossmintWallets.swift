@@ -232,7 +232,7 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
 
         options?.experimentalCallbacks?.onWalletCreationStart()
 
-        let pendingDeviceSigner = await prepareDeviceSignerEntry(storage: deviceSignerStorage)
+        let pendingDeviceSigner = await prepareDeviceSignerEntry(storage: deviceSignerStorage, chainType: chainType)
         do {
             let creation = try await createWalletRetryingOnceWithoutDeviceSigner(
                 chainType: chainType,
@@ -292,14 +292,15 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
     }
 
     private func prepareDeviceSignerEntry(
-        storage: (any DeviceSignerKeyStorage)?
+        storage: (any DeviceSignerKeyStorage)?,
+        chainType: ChainType
     ) async -> PendingDeviceSigner? {
         guard let storage else {
             Logger.smartWallet.debug(LogEvents.walletCreateDeviceSignerSkipped)
             return nil
         }
         do {
-            let publicKeyBase64 = try await storage.generateKey(address: nil)
+            let publicKeyBase64 = try await generateNewWalletKey(in: storage, chainType: chainType)
             guard let publicKey = DevicePublicKey(publicKeyBase64: publicKeyBase64) else {
                 throw WalletError.walletCreationFailed("Invalid device signer public key")
             }
@@ -314,6 +315,18 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
                 "error": "\(error)"
             ])
             return nil
+        }
+    }
+
+    private func generateNewWalletKey(
+        in storage: any DeviceSignerKeyStorage,
+        chainType: ChainType
+    ) async throws(DeviceSignerError) -> String {
+        switch chainType {
+        case .stellar:
+            try await storage.generateKey(address: nil, allowing: [.mlDSA87, .p256]).publicKeyBase64
+        case .evm, .solana, .unknown:
+            try await storage.generateKey(address: nil)
         }
     }
 
