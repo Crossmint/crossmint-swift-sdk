@@ -230,17 +230,15 @@ extension Wallet {
     }
 
     private func forgetLocalDeviceKeyIfRemoved(from signers: [WalletSignerConfigApiModel]) async {
-        guard let storage = deviceSignerKeyStorage,
-              let publicKey = await storage.getKey(address: address) else { return }
-        let device = SignerLocator.device(publicKey: publicKey)
+        guard let device = await deviceSigner?.locator else { return }
         guard !signers.contains(where: { $0.locator == device }) else { return }
         await forgetLocalDeviceKey(removedLocator: device.value)
     }
 
     private func forgetLocalDeviceKey(removedLocator: String) async {
         guard let storage = deviceSignerKeyStorage,
-              case .device(let publicKey)? = try? SignerLocator(from: removedLocator),
-              await storage.getKey(address: address) == publicKey else { return }
+              let removed = try? SignerLocator(from: removedLocator),
+              await deviceSigner?.locator == removed else { return }
         do {
             try await storage.deleteKey(address: address)
         } catch {
