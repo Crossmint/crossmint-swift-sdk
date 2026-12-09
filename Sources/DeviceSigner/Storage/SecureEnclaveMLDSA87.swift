@@ -1,5 +1,5 @@
 //
-//  SecureEnclaveMLDSA65.swift
+//  SecureEnclaveMLDSA87.swift
 //  CrossmintSDK
 //
 //  Created by Tomas Martins on 07/12/26.
@@ -10,13 +10,13 @@ import Foundation
 import Security
 
 @available(iOS 26, *)
-enum SecureEnclaveMLDSA65 {
+enum SecureEnclaveMLDSA87 {
     static func generate(
         accessControl: SecAccessControl
-    ) throws(DeviceSignerError) -> SecureEnclave.MLDSA65.PrivateKey {
-        let key: SecureEnclave.MLDSA65.PrivateKey
+    ) throws(DeviceSignerError) -> SecureEnclave.MLDSA87.PrivateKey {
+        let key: SecureEnclave.MLDSA87.PrivateKey
         do {
-            key = try SecureEnclave.MLDSA65.PrivateKey(accessControl: accessControl)
+            key = try SecureEnclave.MLDSA87.PrivateKey(accessControl: accessControl)
         } catch {
             throw DeviceSignerError.keyGenerationFailed
         }
@@ -29,13 +29,13 @@ enum SecureEnclaveMLDSA65 {
     }
 
     static func publicKey(of dataRepresentation: Data) -> Data? {
-        try? SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: dataRepresentation).publicKey.rawRepresentation
+        try? SecureEnclave.MLDSA87.PrivateKey(dataRepresentation: dataRepresentation).publicKey.rawRepresentation
     }
 
     static func sign(_ message: Data, with dataRepresentation: Data) throws(DeviceSignerError) -> Data {
-        let key: SecureEnclave.MLDSA65.PrivateKey
+        let key: SecureEnclave.MLDSA87.PrivateKey
         do {
-            key = try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: dataRepresentation)
+            key = try SecureEnclave.MLDSA87.PrivateKey(dataRepresentation: dataRepresentation)
         } catch {
             throw DeviceSignerError.signingFailed(
                 operation: "Secure Enclave key reconstruction",

@@ -47,7 +47,7 @@ struct DeviceSignerKeyStorageDefaultsTests {
     private let storage = ThirdPartyKeyStorage()
     private let address = UUID().uuidString
 
-    @Test(arguments: [[DeviceKeyAlgorithm.p256], [.mlDSA65, .p256]])
+    @Test(arguments: [[DeviceKeyAlgorithm.p256], [.mlDSA87, .p256]])
     func createsAP256KeyWhenTheListAllowsP256(algorithms: [DeviceKeyAlgorithm]) async throws {
         let key = try await storage.generateKey(address: address, allowing: algorithms)
 
@@ -55,7 +55,7 @@ struct DeviceSignerKeyStorageDefaultsTests {
         #expect(key.publicKeyBase64 == storage.publicKeyBase64)
     }
 
-    @Test(arguments: [[DeviceKeyAlgorithm.mlDSA65], []])
+    @Test(arguments: [[DeviceKeyAlgorithm.mlDSA87], []])
     func reportsKeyGenerationFailedWhenTheListDoesNotAllowP256(algorithms: [DeviceKeyAlgorithm]) async {
         await #expect(throws: DeviceSignerError.keyGenerationFailed) {
             try await storage.generateKey(address: address, allowing: algorithms)
