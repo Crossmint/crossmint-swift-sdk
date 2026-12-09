@@ -1,5 +1,8 @@
 import CrossmintCommonTypes
+import CryptoKit
+import DeviceSigner
 import Foundation
+import Utils
 
 public struct DelegatedSignerEntry: Encodable {
     public enum Signer: Encodable, Equatable {
@@ -53,22 +56,57 @@ public struct DelegatedSignerEntry: Encodable {
 }
 
 public struct DevicePublicKey: Encodable, Equatable {
-    public let x: String
-    public let y: String
+    let algorithm: DeviceKeyAlgorithm
+    let rawRepresentation: Data
 
-    /// Splits a base64-encoded 65-byte uncompressed P-256 public key (0x04 ‖ x ‖ y)
-    /// into its `0x`-prefixed hex coordinates. Fails when the key is not in that format.
+    /// The x coordinate of a P-256 key, as hex with a `0x` prefix. Empty for other key types.
+    public var x: String { coordinate(1..<33) }
+    /// The y coordinate of a P-256 key, as hex with a `0x` prefix. Empty for other key types.
+    public var y: String { coordinate(33..<65) }
+
+    /// Reads a device signer public key encoded as base64.
+    ///
+    /// The key is a 65-byte uncompressed P-256 key (0x04, then x, then y) or a 2592-byte ML-DSA-87 key.
+    /// Fails when the key has another format.
     public init?(publicKeyBase64: String) {
         guard let rawKey = Data(base64Encoded: publicKeyBase64),
-              rawKey.count == 65, rawKey[0] == 0x04 else {
+              let algorithm = DeviceKeyAlgorithm(publicKeyByteCount: rawKey.count),
+              algorithm != .p256 || rawKey.first == 0x04 else {
             return nil
         }
-        x = Self.hexCoordinate(rawKey[1..<33])
-        y = Self.hexCoordinate(rawKey[33..<65])
+        self.algorithm = algorithm
+        self.rawRepresentation = rawKey
     }
 
-    private static func hexCoordinate(_ bytes: Data) -> String {
-        "0x" + bytes.map { String(format: "%02x", $0) }.joined()
+    var locator: SignerLocator {
+        switch algorithm {
+        case .p256:
+            .device(publicKey: rawRepresentation.base64EncodedString())
+        case .mlDSA87:
+            .device(publicKey: Data(SHA256.hash(data: rawRepresentation)).base64EncodedString())
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        switch algorithm {
+        case .p256:
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(x, forKey: .x)
+            try container.encode(y, forKey: .y)
+        case .mlDSA87:
+            var container = encoder.singleValueContainer()
+            try container.encode(rawRepresentation.toHexString(withPrefix: true))
+        }
+    }
+
+    private func coordinate(_ range: Range<Int>) -> String {
+        guard algorithm == .p256 else { return "" }
+        return Data(rawRepresentation[range]).toHexString(withPrefix: true)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case x
+        case y
     }
 }
 

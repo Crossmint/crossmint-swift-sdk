@@ -7,33 +7,77 @@
 
 import DeviceSigner
 import Foundation
+import Utils
 
 struct DeviceSigner: ApprovalSigner {
     let storage: any DeviceSignerKeyStorage
     let address: String
 
     var locator: SignerLocator? {
-        get async {
-            guard let publicKeyBase64 = await validatedPublicKey() else { return nil }
-            return .device(publicKey: publicKeyBase64)
-        }
+        get async { await validatedPublicKey()?.locator }
     }
 
     func initialize(_ service: SmartWalletService?) async throws(SignerError) {}
 
     func approvals(for message: String) async throws(SignerError) -> [SignRequestApi.Approval] {
-        guard let locator = await locator else { throw .device(.keyNotFound) }
+        guard let publicKey = await validatedPublicKey() else { throw .device(.keyNotFound) }
+        let signer = publicKey.locator.value
+        switch publicKey.algorithm {
+        case .p256:
+            return [try await p256Approval(signer: signer, message: message)]
+        case .mlDSA87:
+            return [try await mlDSA87Approval(signer: signer, message: message)]
+        }
+    }
+
+    private func p256Approval(signer: String, message: String) async throws(SignerError) -> SignRequestApi.Approval {
         do {
             let (r, s) = try await storage.signMessage(address: address, message: message)
-            return [.device(signer: locator.value, signature: .init(r: r, s: s))]
+            return .device(signer: signer, signature: .init(r: r, s: s))
         } catch {
             throw .device(error)
         }
     }
 
-    private func validatedPublicKey() async -> String? {
-        guard let publicKeyBase64 = await storage.getKey(address: address),
-              DevicePublicKey(publicKeyBase64: publicKeyBase64) != nil else { return nil }
-        return publicKeyBase64
+    private func mlDSA87Approval(signer: String, message: String) async throws(SignerError) -> SignRequestApi.Approval {
+        let payload = try mlDSAPayload(from: message)
+        let signature: DeviceKeySignature
+        do {
+            signature = try await storage.sign(message: payload.base64EncodedString(), address: address)
+        } catch {
+            throw .device(error)
+        }
+        guard signature.algorithm == .mlDSA87, let bytes = Data(base64Encoded: signature.base64) else {
+            throw .signingFailed
+        }
+        return .keypair(signer: signer, signature: bytes.toHexString(withPrefix: true))
+    }
+
+    private func mlDSAPayload(from message: String) throws(SignerError) -> Data {
+        let payload = message.hasPrefix("0x") ? Data(hex: message) : Data(base64Encoded: message)
+        guard let payload, payload.count == 32 else { throw .invalidMessage }
+        return payload
+    }
+
+    private func validatedPublicKey() async -> DevicePublicKey? {
+        guard let publicKeyBase64 = await storage.getKey(address: address) else { return nil }
+        return DevicePublicKey(publicKeyBase64: publicKeyBase64)
+    }
+}
+
+extension DeviceSignerKeyStorage {
+    func heldKey(listedIn locators: [SignerLocator]) -> (publicKeyBase64: String, locator: SignerLocator)? {
+        let storedKeys = (self as? any DeviceKeyListing)?.publicKeys() ?? []
+        var listedKeys: [SignerLocator: String] = [:]
+        for publicKeyBase64 in storedKeys {
+            guard let locator = DevicePublicKey(publicKeyBase64: publicKeyBase64)?.locator else { continue }
+            listedKeys[locator] = listedKeys[locator] ?? publicKeyBase64
+        }
+        for locator in locators {
+            guard case .device(let identifier) = locator else { continue }
+            if let publicKeyBase64 = listedKeys[locator] { return (publicKeyBase64, locator) }
+            if hasKey(publicKeyBase64: identifier) { return (identifier, locator) }
+        }
+        return nil
     }
 }

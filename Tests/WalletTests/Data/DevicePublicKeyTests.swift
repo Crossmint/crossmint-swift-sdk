@@ -33,4 +33,18 @@ struct DevicePublicKeyTests {
     func rejectsInvalidBase64() {
         #expect(DevicePublicKey(publicKeyBase64: "not base64!") == nil)
     }
+
+    @Test
+    func sendsAnMLDSA87KeyAsHexUnderPublicKey() throws {
+        let rawKey = Data((0..<2592).map { UInt8($0 % 251) })
+        let publicKey = try #require(DevicePublicKey(publicKeyBase64: rawKey.base64EncodedString()))
+        let entry = DelegatedSignerEntry(signer: .device(publicKey: publicKey, name: "Test Device"))
+
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any]
+
+        let signer = try #require(body?["signer"] as? [String: Any])
+        #expect(signer["type"] as? String == "device")
+        #expect(signer["name"] as? String == "Test Device")
+        #expect(signer["publicKey"] as? String == "0x" + rawKey.map { String(format: "%02x", $0) }.joined())
+    }
 }
