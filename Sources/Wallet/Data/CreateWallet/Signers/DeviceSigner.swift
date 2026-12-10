@@ -21,12 +21,11 @@ struct DeviceSigner: ApprovalSigner {
 
     func approvals(for message: String) async throws(SignerError) -> [SignRequestApi.Approval] {
         guard let publicKey = await validatedPublicKey() else { throw .device(.keyNotFound) }
-        let signer = publicKey.locator.value
         switch publicKey.algorithm {
         case .p256:
-            return [try await p256Approval(signer: signer, message: message)]
-        case .mlDSA87:
-            return [try await mlDSA87Approval(signer: signer, message: message)]
+            return [try await p256Approval(signer: publicKey.locator.value, message: message)]
+        case .mlDSA65, .mlDSA87:
+            return [try await mlDSAApproval(for: publicKey, message: message)]
         }
     }
 
@@ -39,7 +38,10 @@ struct DeviceSigner: ApprovalSigner {
         }
     }
 
-    private func mlDSA87Approval(signer: String, message: String) async throws(SignerError) -> SignRequestApi.Approval {
+    private func mlDSAApproval(
+        for publicKey: DevicePublicKey,
+        message: String
+    ) async throws(SignerError) -> SignRequestApi.Approval {
         let payload = try mlDSAPayload(from: message)
         let signature: DeviceKeySignature
         do {
@@ -47,10 +49,10 @@ struct DeviceSigner: ApprovalSigner {
         } catch {
             throw .device(error)
         }
-        guard signature.algorithm == .mlDSA87, let bytes = Data(base64Encoded: signature.base64) else {
+        guard signature.algorithm == publicKey.algorithm, let bytes = Data(base64Encoded: signature.base64) else {
             throw .signingFailed
         }
-        return .keypair(signer: signer, signature: bytes.toHexString(withPrefix: true))
+        return .keypair(signer: publicKey.locator.value, signature: bytes.toHexString(withPrefix: true))
     }
 
     private func mlDSAPayload(from message: String) throws(SignerError) -> Data {
