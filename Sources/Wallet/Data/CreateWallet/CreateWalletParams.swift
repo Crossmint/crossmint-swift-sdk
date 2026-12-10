@@ -59,10 +59,8 @@ public struct DevicePublicKey: Encodable, Equatable {
     let algorithm: DeviceKeyAlgorithm
     let rawRepresentation: Data
 
-    /// The x coordinate of a P-256 key, as hex with a `0x` prefix. For other key types, this value is empty.
-    public var x: String { coordinate(1..<33) }
-    /// The y coordinate of a P-256 key, as hex with a `0x` prefix. For other key types, this value is empty.
-    public var y: String { coordinate(33..<65) }
+    var x: String { coordinate(1..<33) }
+    var y: String { coordinate(33..<65) }
 
     /// Makes a device signer public key from a base64 string.
     ///
