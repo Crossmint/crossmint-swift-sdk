@@ -126,7 +126,8 @@ package struct DeviceSignerKeychainStorage {
 
     package static func pendingTag(publicKeyBase64: String) -> String {
         guard let rawKey = Data(base64Encoded: publicKeyBase64),
-              DeviceKeyAlgorithm(publicKeyByteCount: rawKey.count) == .mlDSA65 else {
+              let algorithm = DeviceKeyAlgorithm(publicKeyByteCount: rawKey.count),
+              algorithm != .p256 else {
             return pendingKeyPrefix + publicKeyBase64
         }
         return pendingKeyPrefix + SHA256.hash(data: rawKey).map { String(format: "%02x", $0) }.joined()
