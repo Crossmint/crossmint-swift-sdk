@@ -69,17 +69,27 @@ struct DeviceSigner: ApprovalSigner {
 
 extension DeviceSignerKeyStorage {
     func heldKey(listedIn locators: [SignerLocator]) -> (publicKeyBase64: String, locator: SignerLocator)? {
-        let storedKeys = (self as? any DeviceKeyListing)?.publicKeys() ?? []
-        var listedKeys: [SignerLocator: String] = [:]
-        for publicKeyBase64 in storedKeys {
-            guard let locator = DevicePublicKey(publicKeyBase64: publicKeyBase64)?.locator else { continue }
-            listedKeys[locator] = listedKeys[locator] ?? publicKeyBase64
-        }
+        var storedKeys: [SignerLocator: String]?
         for locator in locators {
             guard case .device(let identifier) = locator else { continue }
-            if let publicKeyBase64 = listedKeys[locator] { return (publicKeyBase64, locator) }
-            if hasKey(publicKeyBase64: identifier) { return (identifier, locator) }
+            if DevicePublicKey(publicKeyBase64: identifier) != nil {
+                if hasKey(publicKeyBase64: identifier) { return (identifier, locator) }
+                continue
+            }
+            let keys = storedKeys ?? storedKeysByLocator()
+            storedKeys = keys
+            if let publicKeyBase64 = keys[locator] { return (publicKeyBase64, locator) }
         }
         return nil
+    }
+
+    private func storedKeysByLocator() -> [SignerLocator: String] {
+        let storedKeys = (self as? any DeviceKeyListing)?.publicKeys() ?? []
+        var keysByLocator: [SignerLocator: String] = [:]
+        for publicKeyBase64 in storedKeys {
+            guard let locator = DevicePublicKey(publicKeyBase64: publicKeyBase64)?.locator else { continue }
+            keysByLocator[locator] = keysByLocator[locator] ?? publicKeyBase64
+        }
+        return keysByLocator
     }
 }
