@@ -84,8 +84,8 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         for algorithm in algorithms {
             switch algorithm {
             case .mlDSA65, .mlDSA87:
-                if #available(iOS 26, *), isAvailable(),
-                   let publicKeyBase64 = try? generateMLDSAKey(algorithm, address: address) {
+                if #available(iOS 26, *), isAvailable(), let level = MLDSALevel(algorithm),
+                   let publicKeyBase64 = try? generateMLDSAKey(level, algorithm: algorithm, address: address) {
                     return DeviceKey(publicKeyBase64: publicKeyBase64, algorithm: algorithm)
                 }
             case .p256:
@@ -99,11 +99,12 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
 
     @available(iOS 26, *)
     private func generateMLDSAKey(
-        _ algorithm: DeviceKeyAlgorithm,
+        _ level: MLDSALevel,
+        algorithm: DeviceKeyAlgorithm,
         address: String?
     ) throws(DeviceSignerError) -> String {
         guard let access = makeAccessControl() else { throw DeviceSignerError.keyGenerationFailed }
-        let key = try SecureEnclaveMLDSA.generate(algorithm, accessControl: access)
+        let key = try SecureEnclaveMLDSA.generate(level, accessControl: access)
         let publicKeyBase64 = key.publicKey.base64EncodedString()
         let tag = address.map { "\(walletKeyPrefix)\($0)" }
             ?? DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64)
@@ -150,11 +151,13 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
             let raw = try p256Signature(for: message, keyData: item.data)
             return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: .p256)
         case .mlDSA65, .mlDSA87:
-            guard #available(iOS 26, *) else { throw DeviceSignerError.keyNotFound }
+            guard #available(iOS 26, *), let level = MLDSALevel(item.algorithm) else {
+                throw DeviceSignerError.keyNotFound
+            }
             guard let messageData = Data(base64Encoded: message) else {
                 throw DeviceSignerError.invalidMessage
             }
-            let raw = try SecureEnclaveMLDSA.sign(messageData, with: item.data, algorithm: item.algorithm)
+            let raw = try SecureEnclaveMLDSA.sign(messageData, with: item.data, level: level)
             return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: item.algorithm)
         }
     }
@@ -208,8 +211,8 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
             guard let key = isUsable(item.data) else { return nil }
             return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
         case .mlDSA65, .mlDSA87:
-            guard #available(iOS 26, *) else { return nil }
-            return SecureEnclaveMLDSA.publicKey(of: item.data, algorithm: item.algorithm)?.base64EncodedString()
+            guard #available(iOS 26, *), let level = MLDSALevel(item.algorithm) else { return nil }
+            return SecureEnclaveMLDSA.publicKey(of: item.data, level: level)?.base64EncodedString()
         }
     }
 

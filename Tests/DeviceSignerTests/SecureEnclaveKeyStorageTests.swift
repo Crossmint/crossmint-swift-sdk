@@ -6,7 +6,7 @@ import TestsUtils
 #if targetEnvironment(simulator)
 private let ML_DSA_PENDING_TAGS: [(DeviceKeyAlgorithm, String)] = [
     (.mlDSA65, "crossmint.device.pending.0499157d660bb0f7d8bef83e88378c092fbae093972d426d3600d1f6612db8c2"),
-    (.mlDSA87, "crossmint.device.pending.8de8d8e4e01a3bfbf6649c453b5595d0252d8bd5e3cbcc5af5217b24f5c600ac"),
+    (.mlDSA87, "crossmint.device.pending.8de8d8e4e01a3bfbf6649c453b5595d0252d8bd5e3cbcc5af5217b24f5c600ac")
 ]
 
 @Suite("SecureEnclaveKeyStorage over an in-memory store")
