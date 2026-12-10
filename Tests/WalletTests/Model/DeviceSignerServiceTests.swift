@@ -106,7 +106,7 @@ struct DeviceSignerServiceTests {
     func keepsP256WhenAddingADeviceSignerToAnExistingStellarWallet() async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()
-        storage.supportsMLDSA87 = true
+        storage.supportedMLDSAAlgorithms = [.mlDSA65, .mlDSA87]
         let service = DeviceSignerService(
             smartWalletService: walletService,
             chainType: .stellar,

@@ -1,3 +1,4 @@
+import DeviceSigner
 import Foundation
 import Testing
 
@@ -34,9 +35,9 @@ struct DevicePublicKeyTests {
         #expect(DevicePublicKey(publicKeyBase64: "not base64!") == nil)
     }
 
-    @Test
-    func sendsAnMLDSA87KeyAsHexUnderPublicKey() throws {
-        let rawKey = Data((0..<2592).map { UInt8($0 % 251) })
+    @Test(arguments: [DeviceKeyAlgorithm.mlDSA65, .mlDSA87])
+    func sendsAnMLDSAKeyAsHexUnderPublicKey(algorithm: DeviceKeyAlgorithm) throws {
+        let rawKey = Data((0..<algorithm.publicKeyByteCount).map { UInt8($0 % 251) })
         let publicKey = try #require(DevicePublicKey(publicKeyBase64: rawKey.base64EncodedString()))
         let entry = DelegatedSignerEntry(signer: .device(publicKey: publicKey, name: "Test Device"))
 

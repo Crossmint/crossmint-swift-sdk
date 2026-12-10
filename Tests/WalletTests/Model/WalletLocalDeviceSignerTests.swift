@@ -1,5 +1,5 @@
 import CrossmintCommonTypes
-import CryptoKit
+import DeviceSigner
 import Foundation
 import Testing
 import TestsUtils
@@ -42,17 +42,18 @@ struct WalletLocalDeviceSignerTests {
         #expect(await wallet.localDeviceSigner() == nil)
     }
 
-    @Test func keepsAnMLDSA87KeyThatTheWalletStillListsAfterAnApproval() async throws {
+    @Test(arguments: MockDeviceSignerKeyStorage.ML_DSA_ALGORITHMS)
+    func keepsAnMLDSAKeyThatTheWalletStillListsAfterAnApproval(algorithm: DeviceKeyAlgorithm) async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()
-        storage.supportsMLDSA87 = true
+        storage.supportedMLDSAAlgorithms = [algorithm]
         let fixture = try Data(contentsOf: try #require(
             Bundle.module.url(forResource: "WalletStellarRecoveryMethods", withExtension: "json")
         ))
-        let hash = Data(SHA256.hash(data: MockDeviceSignerKeyStorage.ML_DSA_87_PUBLIC_KEY)).base64EncodedString()
-        let baseModel = try MockSmartWalletService.walletModel(from: fixture, signerLocators: ["device:\(hash)"])
+        let locator = MockDeviceSignerKeyStorage.mlDSALocator(algorithm)
+        let baseModel = try MockSmartWalletService.walletModel(from: fixture, signerLocators: [locator])
         walletService.getWalletResult = baseModel
-        _ = try await storage.generateKey(address: baseModel.address, allowing: [.mlDSA87])
+        _ = try await storage.generateKey(address: baseModel.address, allowing: [algorithm])
         let wallet = try StellarWallet(
             smartWalletService: walletService,
             signer: MockSigner(email: "alice@example.com"),
@@ -67,7 +68,7 @@ struct WalletLocalDeviceSignerTests {
 
         _ = try await wallet.approve(transactionId: "cb99f2e5-e859-4cf3-88d8-f3c89f602d27")
 
-        #expect(await wallet.localDeviceSigner() == .device(publicKey: hash))
+        #expect(await wallet.localDeviceSigner()?.value == locator)
         #expect(storage.deleteKeyCallCount == 0)
     }
 }

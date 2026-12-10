@@ -6,7 +6,7 @@
 //
 
 import CrossmintCommonTypes
-import CryptoKit
+import DeviceSigner
 import Foundation
 import Testing
 import TestsUtils
@@ -19,7 +19,7 @@ struct PostQuantumDeviceKeyCreationTests {
     private let keyStorage = MockDeviceSignerKeyStorage()
 
     init() {
-        keyStorage.supportsMLDSA87 = true
+        keyStorage.supportedMLDSAAlgorithms = [.mlDSA65, .mlDSA87]
     }
 
     private func makeWallets() -> DefaultCrossmintWallets {
@@ -29,10 +29,6 @@ struct PostQuantumDeviceKeyCreationTests {
     private func loadFixture(_ name: String) throws -> Data {
         let url = try #require(Bundle.module.url(forResource: name, withExtension: "json"))
         return try Data(contentsOf: url)
-    }
-
-    private var mlDSALocator: String {
-        "device:" + Data(SHA256.hash(data: MockDeviceSignerKeyStorage.ML_DSA_87_PUBLIC_KEY)).base64EncodedString()
     }
 
     @Test func asksForAnMLDSA87KeyBeforeP256ForANewStellarWallet() async throws {
@@ -47,11 +43,11 @@ struct PostQuantumDeviceKeyCreationTests {
         #expect(keyStorage.lastAllowedAlgorithms == [.mlDSA87, .p256])
         let entries = try #require(walletService.lastCreateWalletParams?.config.delegatedSigners)
         let expectedKey = try #require(
-            DevicePublicKey(publicKeyBase64: MockDeviceSignerKeyStorage.ML_DSA_87_PUBLIC_KEY.base64EncodedString())
+            DevicePublicKey(publicKeyBase64: MockDeviceSignerKeyStorage.mlDSAPublicKey(.mlDSA87).base64EncodedString())
         )
         #expect(entries.map(\.signer) == [.device(publicKey: expectedKey, name: "Test Device")])
         try await wallet.useSigner(.device)
-        #expect(await wallet.selectedSigner?.locator?.value == mlDSALocator)
+        #expect(await wallet.selectedSigner?.locator?.value == MockDeviceSignerKeyStorage.mlDSALocator(.mlDSA87))
     }
 
     @Test(arguments: [
@@ -71,10 +67,11 @@ struct PostQuantumDeviceKeyCreationTests {
         #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
     }
 
-    @Test func assignsAPendingMLDSA87KeyListedByItsHashOnGetWallet() async throws {
-        _ = try await keyStorage.generateKey(address: nil, allowing: [.mlDSA87])
+    @Test(arguments: MockDeviceSignerKeyStorage.ML_DSA_ALGORITHMS)
+    func assignsAPendingMLDSAKeyListedByItsHashOnGetWallet(algorithm: DeviceKeyAlgorithm) async throws {
+        _ = try await keyStorage.generateKey(address: nil, allowing: [algorithm])
         walletService.getWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
-        walletService.getWalletSignerLocators = [mlDSALocator]
+        walletService.getWalletSignerLocators = [MockDeviceSignerKeyStorage.mlDSALocator(algorithm)]
 
         let wallet = try #require(
             try await makeWallets().getWallet(chain: Chain("stellar"), options: WalletOptions(deviceSigner: true))
@@ -82,7 +79,7 @@ struct PostQuantumDeviceKeyCreationTests {
 
         #expect(
             await keyStorage.getKey(address: wallet.address)
-                == MockDeviceSignerKeyStorage.ML_DSA_87_PUBLIC_KEY.base64EncodedString()
+                == MockDeviceSignerKeyStorage.mlDSAPublicKey(algorithm).base64EncodedString()
         )
         #expect(keyStorage.pendingKeys.isEmpty)
     }

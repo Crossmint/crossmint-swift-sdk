@@ -81,7 +81,7 @@ public struct DevicePublicKey: Encodable, Equatable {
         switch algorithm {
         case .p256:
             .device(publicKey: rawRepresentation.base64EncodedString())
-        case .mlDSA87:
+        case .mlDSA65, .mlDSA87:
             .device(publicKey: Data(SHA256.hash(data: rawRepresentation)).base64EncodedString())
         }
     }
@@ -92,7 +92,7 @@ public struct DevicePublicKey: Encodable, Equatable {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(x, forKey: .x)
             try container.encode(y, forKey: .y)
-        case .mlDSA87:
+        case .mlDSA65, .mlDSA87:
             var container = encoder.singleValueContainer()
             try container.encode(rawRepresentation.toHexString(withPrefix: true))
         }
