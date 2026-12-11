@@ -449,12 +449,13 @@ extension DefaultCrossmintWallets {
         deviceSignerStorage: (any DeviceSignerKeyStorage)?,
         deviceSignerUnsupported: Bool = false
     ) throws(WalletError) -> Wallet {
+        let wallet: Wallet
         switch walletApiModel.chainType {
         case .evm:
             guard let evmChain: EVMChain = EVMChain(chain.name) else {
                 throw WalletError.walletInvalidType("The wallet received is not compatible with EVM")
             }
-            return try EVMWallet(
+            wallet = try EVMWallet(
                 smartWalletService: smartWalletService,
                 signer: signer,
                 baseModel: walletApiModel,
@@ -467,7 +468,7 @@ extension DefaultCrossmintWallets {
             guard let solanaChain: SolanaChain = SolanaChain(chain.name) else {
                 throw WalletError.walletInvalidType("The wallet received is not compatible with Solana")
             }
-            return try SolanaWallet(
+            wallet = try SolanaWallet(
                 smartWalletService: smartWalletService,
                 signer: signer,
                 baseModel: walletApiModel,
@@ -480,7 +481,7 @@ extension DefaultCrossmintWallets {
             guard let stellarChain: StellarChain = StellarChain(chain.name) else {
                 throw WalletError.walletInvalidType("The wallet received is not compatible with Stellar")
             }
-            return try StellarWallet(
+            wallet = try StellarWallet(
                 smartWalletService: smartWalletService,
                 signer: signer,
                 baseModel: walletApiModel,
@@ -492,5 +493,7 @@ extension DefaultCrossmintWallets {
         case .unknown:
             throw .walletGeneric("Unknown wallet chain: \(chain.name)")
         }
+        wallet.configuredDeviceSignerKeyStorage = deviceSignerKeyStorage
+        return wallet
     }
 }

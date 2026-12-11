@@ -98,7 +98,7 @@ extension Wallet {
             Logger.smartWallet.error(LogEvents.walletRecoverError, attributes: ["error": "\(error)"])
             throw error
         }
-        if _deviceKeyLost, await storage.getKey(address: address) != nil {
+        if _deviceKeyLoss == .unreadable, await storage.getKey(address: address) != nil {
             Logger.smartWallet.info(LogEvents.walletRecoverDeviceKeyReadable)
             deviceKeyIsUsable()
             return nil
@@ -222,7 +222,7 @@ extension Wallet {
             let pendingTransactionId: String?
             switch config {
             case .device:
-                let storage = deviceSignerKeyStorage ?? .default
+                let storage = deviceSignerKeyStorage ?? configuredDeviceSignerKeyStorage
                 pendingTransactionId = try await registerDeviceSigner(
                     storage: storage,
                     approver: approver,
@@ -370,19 +370,19 @@ extension Wallet {
     }
 
     /// The key this wallet trusted is not usable right now, so the next ``recover()`` (or the next
-    /// operation, through `preAuthIfNeeded`) re-registers one, unless the key reads again by then:
-    /// a locked device reads as missing too.
+    /// operation, through `preAuthIfNeeded`) re-registers one, unless the key was only unreadable and
+    /// reads again by then: a locked device reads as missing too.
     private func markDeviceKeyLost(_ error: DeviceSignerError) {
         Logger.smartWallet.warning(LogEvents.walletDeviceKeyLost, attributes: ["error": "\(error)"])
         _needsRecovery = true
         _deviceSignerApproved = false
-        _deviceKeyLost = true
+        _deviceKeyLoss = error == .biometricKeyInvalidated ? .invalidated : .unreadable
     }
 
     func deviceKeyIsUsable() {
         _needsRecovery = false
         _deviceSignerApproved = true
-        _deviceKeyLost = false
+        _deviceKeyLoss = nil
     }
 
     internal func preAuthIfNeeded() async throws(WalletError) {
@@ -405,13 +405,13 @@ extension Wallet {
                 _deviceSignerApproved = true
             } else {
                 _needsRecovery = true
-                _deviceKeyLost = true
+                _deviceKeyLoss = .unreadable
             }
         default:
             let registersADevice = delegatedSigners.contains { $0.locator.isDevice }
             if registersADevice, await storage.getKey(address: address) == nil {
                 _needsRecovery = true
-                _deviceKeyLost = true
+                _deviceKeyLoss = .unreadable
             }
         }
     }
@@ -425,7 +425,7 @@ extension Wallet {
                     "Use the recovery signer or another registered signer instead."
             )
         }
-        let storage = deviceSignerKeyStorage ?? .default
+        let storage = deviceSignerKeyStorage ?? configuredDeviceSignerKeyStorage
         guard await storage.getKey(address: address) != nil else {
             throw .walletGeneric("No device key found for this wallet on this device. Call recover() first.")
         }

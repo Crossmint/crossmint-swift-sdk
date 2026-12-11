@@ -39,6 +39,7 @@ open class Wallet: @unchecked Sendable {
     internal let signer: (any Signer)?
     internal let chain: Chain
     var deviceSignerKeyStorage: (any DeviceSignerKeyStorage)?
+    var configuredDeviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
     var deviceSignerService: DeviceSignerService
     var signerRegistrationService: SignerRegistrationService
     let signerListService: SignerListService
@@ -48,7 +49,7 @@ open class Wallet: @unchecked Sendable {
     let recoveryGate = RecoveryGate()
     var _needsRecovery: Bool = false
     var _deviceSignerApproved: Bool = false
-    var _deviceKeyLost: Bool = false
+    var _deviceKeyLoss: DeviceKeyLoss?
     var _deviceSignerUnsupported: Bool = false
     var signerInitializationTask: Task<Void, Never>?
 
@@ -349,4 +350,9 @@ open class Wallet: @unchecked Sendable {
             return .eth
         }
     }
+}
+
+enum DeviceKeyLoss {
+    case unreadable
+    case invalidated
 }

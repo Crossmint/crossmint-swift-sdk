@@ -162,6 +162,20 @@ struct DefaultCrossmintWalletsTests {
     }
 
     @Test
+    func createsALaterDeviceKeyInTheStorageOfTheWallets() async throws {
+        walletService.getWalletFixture = try loadSolanaWalletFixture()
+        keyStorage.generateKeyError = .biometricNotEnrolled
+        let wallet = try #require(try await makeWallets().getWallet(chain: Chain("solana")))
+
+        await #expect {
+            try await wallet.addSigner(.device)
+        } throws: { error in
+            guard case .deviceSignerBiometrics(.biometricNotEnrolled) = error as? WalletError else { return false }
+            return true
+        }
+    }
+
+    @Test
     func omitsDeviceSignerWhenNotRequested() async throws {
         walletService.createWalletFixture = try loadSolanaWalletFixture()
 

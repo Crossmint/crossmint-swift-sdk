@@ -1,4 +1,5 @@
 import CrossmintCommonTypes
+import DeviceSigner
 import Foundation
 import Testing
 import TestsUtils
@@ -109,6 +110,107 @@ struct WalletDeviceSignerRecoveryTests {
         }
 
         #expect(await wallet.needsRecovery())
+    }
+
+    @Test(arguments: [DeviceSignerError.biometricUnavailable, .biometricNotEnrolled, .invalidBiometricPolicy])
+    func reportsWhyBiometricsStoppedTheNewDeviceKey(error: DeviceSignerError) async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
+        storage.generateKeyError = error
+
+        await #expect {
+            try await wallet.recover()
+        } throws: { thrown in
+            guard case .deviceSignerBiometrics(let reported) = thrown as? WalletError else { return false }
+            return reported == error
+        }
+    }
+
+    @Test(arguments: [
+        DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable, .biometricNotEnrolled
+    ])
+    func keepsTheDeviceKeyWhenTheBiometricCheckDoesNotPass(error: DeviceSignerError) async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
+        try await wallet.recover()
+        try await wallet.useSigner(.device)
+        let locator = try #require(await wallet.localDeviceSigner())
+        storage.signMessageError = error
+
+        await #expect(throws: SignerError.self) {
+            try await wallet.makeSignRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
+        }
+
+        #expect(await wallet.needsRecovery() == false)
+    }
+
+    @Test func replacesADeviceKeyThatAnEnrollmentChangeInvalidated() async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
+        try await wallet.recover()
+        try await wallet.useSigner(.device)
+        let locator = try #require(await wallet.localDeviceSigner())
+        storage.signMessageError = .biometricKeyInvalidated
+
+        await #expect(throws: SignerError.self) {
+            try await wallet.makeSignRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
+        }
+        try await wallet.recover()
+
+        #expect(await wallet.needsRecovery() == false)
+        #expect(walletService.addSignerCallCount == 2)
+    }
+
+    @Test func reportsADismissedPromptAsACancelledTransaction() async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
+        try await wallet.recover()
+        try await wallet.useSigner(.device)
+        let locator = try #require(await wallet.localDeviceSigner())
+        storage.signMessageError = .biometricCancelled
+
+        await #expect {
+            try await wallet.signRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
+        } throws: { error in
+            guard case .userCancelled = error as? TransactionError else { return false }
+            return true
+        }
+    }
+
+    @Test func reportsADismissedPromptAsACancelledSignature() async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let publicKey = try await storage.generateKey(address: nil)
+        let fixtureUrl = try #require(Bundle.module.url(forResource: "WalletEVMQuorum", withExtension: "json"))
+        let baseModel = try MockSmartWalletService.walletModel(
+            from: Data(contentsOf: fixtureUrl),
+            signerLocators: ["device:\(publicKey)"]
+        )
+        try await storage.mapAddressToKey(address: baseModel.address, publicKeyBase64: publicKey)
+        let wallet = try EVMWallet(
+            smartWalletService: walletService,
+            signer: nil,
+            baseModel: baseModel,
+            evmChain: .baseSepolia,
+            deviceSignerKeyStorage: storage
+        )
+        storage.signMessageError = .biometricCancelled
+        let signature: MessageSignatureResponse = try GetFromFile.getModelFrom(
+            fileName: "SignatureAwaitingDeviceApproval",
+            bundle: Bundle.module
+        )
+        walletService.fetchSignatureResults = [signature]
+
+        await #expect {
+            try await wallet.approve(signatureId: signature.id)
+        } throws: { error in
+            guard case .userCancelled = error as? SignatureError else { return false }
+            return true
+        }
     }
 
     private enum EnclaveFailure: Error { case keyGone }

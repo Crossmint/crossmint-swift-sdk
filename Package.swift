@@ -191,6 +191,7 @@ let package = Package(
                 .process("Resources/Signature/SignatureAwaitingQuorum.json"),
                 .process("Resources/Signature/SignatureQuorumApproved.json"),
                 .process("Resources/Signature/SignatureFailed.json"),
+                .process("Resources/Signature/SignatureAwaitingDeviceApproval.json"),
                 .process("Resources/WalletEVMApiKey.json"),
                 .process("Resources/WalletEVMApiKeyWithDelegatedSigners.json"),
                 .process("Resources/WalletEVMEmail.json"),

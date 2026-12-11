@@ -58,13 +58,19 @@ final class DeviceSignerService: Sendable {
     }
 
     private func generatePendingKey(in storage: any DeviceSignerKeyStorage) async throws(WalletError) -> String {
-        do {
+        do throws(DeviceSignerError) {
             let publicKeyBase64 = try await storage.generateKey(address: nil)
             Logger.smartWallet.info(LogEvents.walletRegisterDeviceSignerKeyGenerated)
             return publicKeyBase64
         } catch {
             Logger.smartWallet.error(LogEvents.walletRegisterDeviceSignerError, attributes: ["error": "\(error)"])
-            throw WalletError.walletGeneric("Failed to generate device key: \(error)")
+            switch error {
+            case .biometricCancelled, .biometricFailed, .biometricUnavailable, .biometricNotEnrolled,
+                 .biometricKeyInvalidated, .invalidBiometricPolicy:
+                throw WalletError.deviceSignerBiometrics(error)
+            default:
+                throw WalletError.walletGeneric("Failed to generate device key: \(error)")
+            }
         }
     }
 

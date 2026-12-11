@@ -586,7 +586,7 @@ Transaction ID: \(createdTransaction?.id ?? "unknown")
                 throw .transactionSigningFailedNoMessage
             case .invalidPrivateKey:
                 throw .transactionSigningFailedInvalidKey
-            case .cancelled:
+            case .cancelled, .device(.biometricCancelled):
                 throw .userCancelled
             case .passkey(let passkeyError):
                 switch passkeyError {
