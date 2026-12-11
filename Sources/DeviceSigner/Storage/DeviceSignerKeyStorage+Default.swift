@@ -13,7 +13,7 @@ extension DeviceSignerKeyStorage where Self == SecureEnclaveKeyStorage {
     /// ```swift
     /// CrossmintSDK.configure(
     ///     apiKey: apiKey,
-    ///     deviceSignerKeyStorage: .default(biometricPolicy: .session(duration: 300))
+    ///     deviceSignerKeyStorage: .default(biometricPolicy: .session(biometricExpirationTime: 300))
     /// )
     /// ```
     public static func `default`(biometricPolicy: BiometricPolicy) -> DeviceSignerKeyStorage {

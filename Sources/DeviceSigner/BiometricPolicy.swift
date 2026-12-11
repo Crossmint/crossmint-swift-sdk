@@ -17,10 +17,10 @@ public enum BiometricPolicy: Sendable, Equatable {
     case none
     /// Face ID or Touch ID for each signature.
     case always
-    /// One Face ID or Touch ID check lets the key sign for `duration` seconds without a new prompt.
+    /// One Face ID or Touch ID check lets the key sign for `biometricExpirationTime` seconds without a new prompt.
     ///
-    /// The duration must be a finite number greater than zero. Otherwise key creation throws
+    /// `biometricExpirationTime` must be a finite number greater than zero. Otherwise key creation throws
     /// ``DeviceSignerError/invalidBiometricPolicy``. The session also ends when the app quits,
     /// when a signature fails, and when the key is deleted or replaced.
-    case session(duration: TimeInterval)
+    case session(biometricExpirationTime: TimeInterval)
 }

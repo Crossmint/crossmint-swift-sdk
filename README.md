@@ -16,7 +16,7 @@ To set the policy for new keys, give a `BiometricPolicy` to the key storage when
 ```swift
 CrossmintSDK.configure(
     apiKey: apiKey,
-    deviceSignerKeyStorage: .default(biometricPolicy: .session(duration: 300))
+    deviceSignerKeyStorage: .default(biometricPolicy: .session(biometricExpirationTime: 300))
 )
 ```
 
@@ -26,9 +26,9 @@ Add the `NSFaceIDUsageDescription` key to the `Info.plist` file of your app. iOS
 | --- | --- |
 | `.none` | No prompt. This is the default policy. |
 | `.always` | One prompt for each signature. |
-| `.session(duration:)` | One prompt. Then the key signs without a prompt for `duration` seconds. |
+| `.session(biometricExpirationTime:)` | One prompt. Then the key signs without a prompt for `biometricExpirationTime` seconds. |
 
-A session duration must be a finite number of seconds greater than zero. If it is not, key creation throws `DeviceSignerError.invalidBiometricPolicy`.
+The `biometricExpirationTime` must be a finite number of seconds greater than zero. If it is not, key creation throws `DeviceSignerError.invalidBiometricPolicy`.
 
 A session stops at each of these events:
 - The app quits.
@@ -36,6 +36,10 @@ A session stops at each of these events:
 - The app deletes or replaces the key.
 
 The policy applies only to keys that the storage creates. A key keeps the policy that it got at creation.
+
+Only Face ID or Touch ID can unlock a protected key. The device passcode cannot unlock it.
+
+If the user adds or removes a face or finger, the protected key cannot sign again. The SDK throws `DeviceSignerError.biometricKeyInvalidated`.
 
 `getKey(address:)` and `hasKey(publicKeyBase64:)` never show a prompt.
 
@@ -49,7 +53,7 @@ Each error has a fallback for the user:
 | `DeviceSignerError.biometricUnavailable` | The device has no Face ID or Touch ID, or the app cannot use it. | Use the `.none` policy on this device, or use another signer. |
 | `DeviceSignerError.biometricNotEnrolled` | The device has no enrolled face or finger. | Ask the user to set up Face ID or Touch ID, or use the `.none` policy. |
 | `DeviceSignerError.biometricKeyInvalidated` | The user added or removed a face or finger after the SDK created the key. The key cannot sign again. | Call `recover()` on the wallet. It registers a new device signer key. |
-| `DeviceSignerError.invalidBiometricPolicy` | The session duration is not a finite number greater than zero. | Use a duration greater than zero, or the `.always` policy. |
+| `DeviceSignerError.invalidBiometricPolicy` | `biometricExpirationTime` is not a finite number greater than zero. | Use a `biometricExpirationTime` greater than zero, or the `.always` policy. |
 
 Wallet calls wrap these errors:
 - A transaction throws `TransactionError.transactionSigningFailed`. If the user closed the prompt, it throws `TransactionError.userCancelled`.
