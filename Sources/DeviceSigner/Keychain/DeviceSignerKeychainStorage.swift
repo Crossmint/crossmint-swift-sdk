@@ -140,13 +140,18 @@ package struct DeviceSignerKeychainStorage {
     package static let walletKeyPrefix = "crossmint.device.wallet."
 
     private let store: KeychainItemStore
+    let authenticator: any BiometricAuthenticator
 
     init() {
         self.init(store: SystemKeychainItemStore())
     }
 
-    package init(store: any KeychainItemStore) {
+    package init(
+        store: any KeychainItemStore,
+        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator()
+    ) {
         self.store = store
+        self.authenticator = authenticator
     }
 
     package static func pendingTag(publicKeyBase64: String) -> String {
@@ -171,8 +176,8 @@ package struct DeviceSignerKeychainStorage {
         store.record(tag: tag)
     }
 
-    func load(tag: String) -> KeychainItem? {
-        store.load(tag: tag, context: nil)
+    func load(tag: String, context: LAContext? = nil) -> KeychainItem? {
+        store.load(tag: tag, context: context)
     }
 
     func delete(tag: String) throws(DeviceSignerError) {
@@ -194,11 +199,22 @@ package struct DeviceSignerKeychainStorage {
         }
     }
 
-    func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (KeychainItem) -> String?) -> Bool {
-        if record(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64)) != nil { return true }
+    func publicKey(tag: String, reconstructPublicKey: (KeychainItem) -> String?) -> String? {
+        guard let record = record(tag: tag) else { return nil }
+        if let biometrics = record.biometrics {
+            return biometrics.publicKey
+        }
+        return load(tag: tag).flatMap(reconstructPublicKey)
+    }
+
+    func hasMatchingKey(
+        publicKeyBase64: String,
+        pendingKeyPolicy: BiometricPolicy,
+        reconstructPublicKey: (KeychainItem) -> String?
+    ) -> Bool {
+        if record(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64))?.policy == pendingKeyPolicy { return true }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
-            guard let item = load(tag: tag) else { return false }
-            return reconstructPublicKey(item) == publicKeyBase64
+            publicKey(tag: tag, reconstructPublicKey: reconstructPublicKey) == publicKeyBase64
         }
     }
 }

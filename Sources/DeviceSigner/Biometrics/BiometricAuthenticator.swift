@@ -17,21 +17,23 @@ package protocol BiometricAuthenticator: Sendable {
     func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext
 }
 
-struct SystemBiometricAuthenticator: BiometricAuthenticator {
-    func checkAvailability() throws(DeviceSignerError) {
+package struct SystemBiometricAuthenticator: BiometricAuthenticator {
+    package init() {}
+
+    package func checkAvailability() throws(DeviceSignerError) {
         var error: NSError?
         guard LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
             throw Self.deviceSignerError(from: error)
         }
     }
 
-    func enrollment() -> Data? {
+    package func enrollment() -> Data? {
         let context = LAContext()
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return nil }
         return context.evaluatedPolicyDomainState
     }
 
-    func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext {
+    package func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext {
         let context = LAContext()
         context.localizedFallbackTitle = ""
         do {
