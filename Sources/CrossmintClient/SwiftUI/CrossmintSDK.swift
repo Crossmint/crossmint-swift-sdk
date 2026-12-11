@@ -14,7 +14,7 @@ import Web
 
 /// Entry point for the Crossmint SDK.
 ///
-/// Call ``configure(apiKey:logLevel:)`` once at app startup before accessing ``shared``.
+/// Call ``configure(apiKey:logLevel:deviceSignerKeyStorage:)`` once at app startup before accessing ``shared``.
 /// Accessing ``shared`` before configuring causes a `fatalError`.
 ///
 /// When using an email or phone OTP signer, observe ``isOTPRequired`` to know when to display an OTP input,
@@ -40,7 +40,7 @@ import Web
 final public class CrossmintSDK: ObservableObject {
     @MainActor private static var _shared: CrossmintSDK?
 
-    /// The configured SDK instance. Access after calling ``configure(apiKey:logLevel:)``.
+    /// The configured SDK instance. Access after calling ``configure(apiKey:logLevel:deviceSignerKeyStorage:)``.
     @MainActor public static var shared: CrossmintSDK {
         guard let instance = _shared else {
             fatalError(
@@ -58,8 +58,20 @@ final public class CrossmintSDK: ObservableObject {
     /// - Parameters:
     ///   - apiKey: A client API key (prefixed `ck_`).
     ///   - logLevel: Controls SDK log verbosity. Defaults to `.error`.
-    @MainActor public static func configure(apiKey: String, logLevel: LogLevel = .error) {
-        configure(apiKey: apiKey, logLevel: logLevel, httpClient: .live)
+    ///   - deviceSignerKeyStorage: The storage of device signer keys. To require Face ID or Touch ID
+    ///     for new keys, pass `.default(biometricPolicy:)`. Then add `NSFaceIDUsageDescription`
+    ///     to the `Info.plist` of the app.
+    @MainActor public static func configure(
+        apiKey: String,
+        logLevel: LogLevel = .error,
+        deviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
+    ) {
+        configure(
+            apiKey: apiKey,
+            logLevel: logLevel,
+            httpClient: .live,
+            deviceSignerKeyStorage: deviceSignerKeyStorage
+        )
     }
 
     @MainActor package static func configure(
