@@ -8,17 +8,25 @@ private let logger = Logger(subsystem: "com.crossmint.devicesigner", category: "
 
 package struct KeychainItem: Sendable, Equatable {
     package let data: Data
-    package let algorithm: DeviceKeyAlgorithm
+    package let record: DeviceKeyRecord
+
+    package var algorithm: DeviceKeyAlgorithm { record.algorithm }
+
+    package init(data: Data, record: DeviceKeyRecord) {
+        self.data = data
+        self.record = record
+    }
 
     package init(data: Data, algorithm: DeviceKeyAlgorithm) {
-        self.data = data
-        self.algorithm = algorithm
+        self.init(data: data, record: DeviceKeyRecord(algorithm: algorithm))
     }
 }
 
 package protocol KeychainItemStore: Sendable {
     func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError)
-    func load(tag: String, prompt: String?, authContext: LAContext?) -> KeychainItem?
+    func record(tag: String) -> DeviceKeyRecord?
+    func load(tag: String, context: LAContext?) -> KeychainItem?
+    func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError)
     func delete(tag: String) throws(DeviceSignerError)
     func allTags(prefix: String) -> [String]
 }
@@ -34,8 +42,8 @@ struct SystemKeychainItemStore: KeychainItemStore {
 
         var addQuery = itemQuery(tag: tag)
         addQuery[kSecValueData] = item.data
-        if item.algorithm != .p256 {
-            addQuery[kSecAttrGeneric] = Data(item.algorithm.rawValue.utf8)
+        if let genericAttribute = try item.record.genericAttribute {
+            addQuery[kSecAttrGeneric] = genericAttribute
         }
         if let accessControl {
             addQuery[kSecAttrAccessControl] = accessControl
@@ -48,29 +56,39 @@ struct SystemKeychainItemStore: KeychainItemStore {
         }
     }
 
-    func load(tag: String, prompt: String?, authContext: LAContext?) -> KeychainItem? {
+    func record(tag: String) -> DeviceKeyRecord? {
+        var query = itemQuery(tag: tag)
+        query[kSecReturnAttributes] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        query[kSecUseAuthenticationContext] = nonInteractiveContext()
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let attributes = result as? [CFString: Any] else { return nil }
+        return DeviceKeyRecord(genericAttribute: attributes[kSecAttrGeneric] as? Data)
+    }
+
+    func load(tag: String, context: LAContext?) -> KeychainItem? {
         var query = itemQuery(tag: tag)
         query[kSecReturnData] = true
         query[kSecReturnAttributes] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
-        if let authContext {
-            query[kSecUseAuthenticationContext] = authContext
-        } else if let prompt {
-            let context = LAContext()
-            context.localizedReason = prompt
-            query[kSecUseAuthenticationContext] = context
-        }
+        query[kSecUseAuthenticationContext] = context ?? nonInteractiveContext()
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let attributes = result as? [CFString: Any] else { return nil }
-        let algorithm: DeviceKeyAlgorithm?
-        if let marker = attributes[kSecAttrGeneric] as? Data {
-            algorithm = String(bytes: marker, encoding: .utf8).flatMap(DeviceKeyAlgorithm.init(rawValue:))
-        } else {
-            algorithm = .p256
+        guard status == errSecSuccess, let attributes = result as? [CFString: Any],
+              let data = attributes[kSecValueData] as? Data,
+              let record = DeviceKeyRecord(genericAttribute: attributes[kSecAttrGeneric] as? Data) else {
+            return nil
         }
-        guard let data = attributes[kSecValueData] as? Data, let algorithm else { return nil }
-        return KeychainItem(data: data, algorithm: algorithm)
+        return KeychainItem(data: data, record: record)
+    }
+
+    func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
+        let attributes: [CFString: Any] = [kSecAttrAccount: newTag]
+        let status = SecItemUpdate(itemQuery(tag: oldTag) as CFDictionary, attributes as CFDictionary)
+        guard status == errSecSuccess else {
+            throw DeviceSignerError.storageError(status)
+        }
     }
 
     func delete(tag: String) throws(DeviceSignerError) {
@@ -80,20 +98,13 @@ struct SystemKeychainItemStore: KeychainItemStore {
         }
     }
 
-    private func itemQuery(tag: String) -> [CFString: Any] {
-        [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: tag
-        ]
-    }
-
     func allTags(prefix: String) -> [String] {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
             kSecReturnAttributes: true,
-            kSecMatchLimit: kSecMatchLimitAll
+            kSecMatchLimit: kSecMatchLimitAll,
+            kSecUseAuthenticationContext: nonInteractiveContext()
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -107,6 +118,20 @@ struct SystemKeychainItemStore: KeychainItemStore {
             return []
         }
         return items.compactMap { $0[kSecAttrAccount] as? String }.filter { $0.hasPrefix(prefix) }
+    }
+
+    private func itemQuery(tag: String) -> [CFString: Any] {
+        [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: tag
+        ]
+    }
+
+    private func nonInteractiveContext() -> LAContext {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return context
     }
 }
 
@@ -136,14 +161,18 @@ package struct DeviceSignerKeychainStorage {
     func save(
         _ data: Data,
         tag: String,
-        algorithm: DeviceKeyAlgorithm = .p256,
+        record: DeviceKeyRecord = DeviceKeyRecord(algorithm: .p256),
         accessControl: SecAccessControl? = nil
     ) throws(DeviceSignerError) {
-        try store.save(KeychainItem(data: data, algorithm: algorithm), tag: tag, accessControl: accessControl)
+        try store.save(KeychainItem(data: data, record: record), tag: tag, accessControl: accessControl)
     }
 
-    func load(tag: String, prompt: String? = nil, authContext: LAContext? = nil) -> KeychainItem? {
-        store.load(tag: tag, prompt: prompt, authContext: authContext)
+    func record(tag: String) -> DeviceKeyRecord? {
+        store.record(tag: tag)
+    }
+
+    func load(tag: String) -> KeychainItem? {
+        store.load(tag: tag, context: nil)
     }
 
     func delete(tag: String) throws(DeviceSignerError) {
@@ -155,16 +184,18 @@ package struct DeviceSignerKeychainStorage {
     }
 
     func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
-        guard let item = load(tag: oldTag) else {
-            if load(tag: newTag) != nil { return }
-            throw DeviceSignerError.keyNotFound
+        do throws(DeviceSignerError) {
+            try store.rename(from: oldTag, to: newTag)
+        } catch .storageError(errSecDuplicateItem) {
+            try store.delete(tag: newTag)
+            try store.rename(from: oldTag, to: newTag)
+        } catch .storageError(errSecItemNotFound) {
+            guard store.record(tag: newTag) != nil else { throw DeviceSignerError.keyNotFound }
         }
-        try store.save(item, tag: newTag, accessControl: nil)
-        try delete(tag: oldTag)
     }
 
     func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (KeychainItem) -> String?) -> Bool {
-        if load(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64)) != nil { return true }
+        if record(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64)) != nil { return true }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
             guard let item = load(tag: tag) else { return false }
             return reconstructPublicKey(item) == publicKeyBase64

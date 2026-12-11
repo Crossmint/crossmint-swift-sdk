@@ -108,7 +108,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         let publicKeyBase64 = key.publicKey.base64EncodedString()
         let tag = address.map { "\(walletKeyPrefix)\($0)" }
             ?? DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64)
-        try keychain.save(key.dataRepresentation, tag: tag, algorithm: algorithm)
+        try keychain.save(key.dataRepresentation, tag: tag, record: DeviceKeyRecord(algorithm: algorithm))
         return publicKeyBase64
     }
 

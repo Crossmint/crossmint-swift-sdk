@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 import TestsUtils
 @testable import DeviceSigner
@@ -56,6 +57,37 @@ struct DeviceSignerKeychainStorageTests {
         try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
 
         #expect(keychain.load(tag: walletTag("0xabc"))?.data == data)
+    }
+
+    @Test("rename replaces a stale key already at the wallet-address tag")
+    func renameReplacesAStaleWalletKey() throws {
+        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
+        let data = Data("new-key".utf8)
+        try keychain.save(Data("stale-key".utf8), tag: walletTag("0xabc"))
+        try keychain.save(data, tag: pendingTag("PUB"))
+
+        try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
+
+        #expect(keychain.load(tag: pendingTag("PUB")) == nil)
+        #expect(keychain.load(tag: walletTag("0xabc"))?.data == data)
+    }
+
+    @Test("rename keeps the record and the protection of the item")
+    func renameKeepsRecordAndProtection() throws {
+        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
+        let record = DeviceKeyRecord(
+            algorithm: .p256,
+            biometrics: .init(publicKey: "PUB", sessionDuration: 60, enrollment: nil)
+        )
+        let accessControl = try #require(SecAccessControlCreateWithFlags(
+            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .biometryCurrentSet, nil
+        ))
+        try keychain.save(Data("k".utf8), tag: pendingTag("PUB"), record: record, accessControl: accessControl)
+
+        try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
+
+        #expect(keychain.record(tag: walletTag("0xabc")) == record)
+        #expect(keychain.load(tag: walletTag("0xabc")) == nil)
     }
 
     @Test("rename throws keyNotFound when no key exists anywhere")
