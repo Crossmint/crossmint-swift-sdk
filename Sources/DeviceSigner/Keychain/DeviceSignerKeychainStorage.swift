@@ -141,6 +141,7 @@ package struct DeviceSignerKeychainStorage {
 
     private let store: KeychainItemStore
     let authenticator: any BiometricAuthenticator
+    let sessions: BiometricSessions
 
     init() {
         self.init(store: SystemKeychainItemStore())
@@ -148,10 +149,12 @@ package struct DeviceSignerKeychainStorage {
 
     package init(
         store: any KeychainItemStore,
-        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator()
+        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator(),
+        sessions: BiometricSessions = .shared
     ) {
         self.store = store
         self.authenticator = authenticator
+        self.sessions = sessions
     }
 
     package static func pendingTag(publicKeyBase64: String) -> String {

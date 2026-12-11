@@ -29,7 +29,8 @@ package struct DeviceKeyRecord: Sendable, Equatable {
     }
 
     package var policy: BiometricPolicy {
-        biometrics == nil ? .none : .always
+        guard let biometrics else { return .none }
+        return biometrics.sessionDuration.map { .session(duration: $0) } ?? .always
     }
 }
 
