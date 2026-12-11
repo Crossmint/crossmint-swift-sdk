@@ -407,8 +407,8 @@ struct DefaultWalletServiceSignerBodyTests {
         #expect(signer["type"] as? String == "device")
         #expect(signer["name"] as? String == "My iPhone")
         let encodedKey = try #require(signer["publicKey"] as? [String: String])
-        #expect(encodedKey["x"] == publicKey.x)
-        #expect(encodedKey["y"] == publicKey.y)
+        #expect(encodedKey["x"] == "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+        #expect(encodedKey["y"] == "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")
     }
 }
 

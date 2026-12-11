@@ -35,4 +35,40 @@ struct WalletDeviceSignerTests {
             try await signer.approvals(for: "bWVzc2FnZQ==")
         }
     }
+
+    @Test(arguments: MockDeviceSignerKeyStorage.ML_DSA_ALGORITHMS, [
+        Data(repeating: 0xab, count: 32).base64EncodedString(),
+        "0x" + String(repeating: "ab", count: 32)
+    ])
+    func signsTheMLDSAPayloadAsIsAndSendsTheSignatureAsHex(
+        algorithm: DeviceKeyAlgorithm,
+        message: String
+    ) async throws {
+        storage.supportedMLDSAAlgorithms = [algorithm]
+        _ = try await storage.generateKey(address: address, allowing: [algorithm])
+
+        let approvals = try await signer.approvals(for: message)
+
+        let signatureBytes = MockDeviceSignerKeyStorage.mlDSASignature(algorithm)
+        let signature = "0x" + signatureBytes.map { String(format: "%02x", $0) }.joined()
+        guard case let .keypair(locator, sentSignature)? = approvals.first else {
+            Issue.record("expected a raw signature approval")
+            return
+        }
+        #expect(approvals.count == 1)
+        #expect(locator == MockDeviceSignerKeyStorage.mlDSALocator(algorithm))
+        #expect(sentSignature == signature)
+        #expect(storage.lastSignedMessage == Data(repeating: 0xab, count: 32).base64EncodedString())
+    }
+
+    @Test(arguments: MockDeviceSignerKeyStorage.ML_DSA_ALGORITHMS)
+    func rejectsAnMLDSAMessageThatIsNot32Bytes(algorithm: DeviceKeyAlgorithm) async throws {
+        storage.supportedMLDSAAlgorithms = [algorithm]
+        _ = try await storage.generateKey(address: address, allowing: [algorithm])
+
+        await #expect(throws: SignerError.invalidMessage) {
+            try await signer.approvals(for: Data(repeating: 0xab, count: 33).base64EncodedString())
+        }
+        #expect(storage.lastSignedMessage == nil)
+    }
 }
