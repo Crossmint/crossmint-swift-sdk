@@ -110,11 +110,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         {
-          printf 'This PR bumps the SDK version to %s. Merging it tags the release and publishes automatically.\n\n' "$VERSION"
-          printf '## Changes\n'
-          printf -- '- Updated `SDKVersion.swift` to %s\n' "$VERSION"
-          printf -- '- Updated `CrossmintDeviceSigner.podspec` to %s\n\n' "$VERSION"
-          printf '## Changelog preview\n'
+          printf 'Bumps the version to %s. Merging creates a draft release to publish.\n\n' "$VERSION"
           cat /tmp/changelog.md
         } > /tmp/pr-body.md
         gh pr create \
