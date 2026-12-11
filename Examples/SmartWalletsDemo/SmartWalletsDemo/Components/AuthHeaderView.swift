@@ -13,7 +13,7 @@ struct AuthHeaderView: View {
         VStack(spacing: 12) {
             Image("SplashIcon")
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .scaledToFit()
                 .frame(width: 60, height: 60)
 
             Text(title)

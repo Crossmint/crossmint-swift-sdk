@@ -93,7 +93,7 @@ public enum UserVerificationRequirement: String, Codable, Sendable {
     case preferred
     case required
 
-    func appleise () -> ASAuthorizationPublicKeyCredentialUserVerificationPreference {
+    func appleise() -> ASAuthorizationPublicKeyCredentialUserVerificationPreference {
         switch self {
         case .discouraged:
             return ASAuthorizationPublicKeyCredentialUserVerificationPreference.discouraged
