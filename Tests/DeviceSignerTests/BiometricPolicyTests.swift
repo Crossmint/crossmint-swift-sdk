@@ -141,19 +141,19 @@ struct BiometricPolicyTests {
         #expect(authenticator.prompts == 2)
     }
 
-    @Test func keepsASessionLongerThanFiveMinutes() async throws {
-        let storage = storage(.session(biometricExpirationTime: 3600))
+    @Test func keepsASessionOfThreeHundredSecondsForItsWholeTime() async throws {
+        let storage = storage(.session(biometricExpirationTime: 300))
         _ = try await storage.generateKey(address: address)
 
         _ = try await storage.signMessage(address: address, message: message)
-        clock.advance(by: 3000)
+        clock.advance(by: 299)
         _ = try await storage.signMessage(address: address, message: message)
 
         #expect(authenticator.prompts == 1)
     }
 
-    @Test(arguments: [0, -5, TimeInterval.nan, .infinity, -TimeInterval.infinity])
-    func refusesASessionThatIsNotAFinitePositiveDuration(duration: TimeInterval) async {
+    @Test(arguments: [0, -5, 301, TimeInterval.nan, .infinity, -TimeInterval.infinity])
+    func refusesASessionOutsideZeroToThreeHundredSeconds(duration: TimeInterval) async {
         await #expect(throws: DeviceSignerError.invalidBiometricPolicy) {
             try await storage(.session(biometricExpirationTime: duration)).generateKey(address: address)
         }

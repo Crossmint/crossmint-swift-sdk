@@ -28,7 +28,7 @@ Add the `NSFaceIDUsageDescription` key to the `Info.plist` file of your app. iOS
 | `.always` | One prompt for each signature. |
 | `.session(biometricExpirationTime:)` | One prompt. Then the key signs without a prompt for `biometricExpirationTime` seconds. |
 
-The `biometricExpirationTime` must be a finite number of seconds greater than zero. If it is not, key creation throws `DeviceSignerError.invalidBiometricPolicy`.
+The `biometricExpirationTime` must be more than 0 and at most 300 seconds. If it is not, key creation throws `DeviceSignerError.invalidBiometricPolicy`.
 
 A session stops at each of these events:
 - The app quits.
@@ -53,7 +53,7 @@ Each error has a fallback for the user:
 | `DeviceSignerError.biometricUnavailable` | The device has no Face ID or Touch ID, or the app cannot use it. | Use the `.none` policy on this device, or use another signer. |
 | `DeviceSignerError.biometricNotEnrolled` | The device has no enrolled face or finger. | Ask the user to set up Face ID or Touch ID, or use the `.none` policy. |
 | `DeviceSignerError.biometricKeyInvalidated` | The user added or removed a face or finger after the SDK created the key. The key cannot sign again. | Call `recover()` on the wallet. It registers a new device signer key. |
-| `DeviceSignerError.invalidBiometricPolicy` | `biometricExpirationTime` is not a finite number greater than zero. | Use a `biometricExpirationTime` greater than zero, or the `.always` policy. |
+| `DeviceSignerError.invalidBiometricPolicy` | `biometricExpirationTime` is not more than 0 and at most 300 seconds. | Use a `biometricExpirationTime` of more than 0 and at most 300 seconds, or the `.always` policy. |
 
 Wallet calls wrap these errors:
 - A transaction throws `TransactionError.transactionSigningFailed`. If the user closed the prompt, it throws `TransactionError.userCancelled`.

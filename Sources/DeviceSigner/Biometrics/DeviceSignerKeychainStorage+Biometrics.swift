@@ -41,6 +41,7 @@ struct UnlockedKey {
 
 extension DeviceSignerKeychainStorage {
     private static let signingReason = "Sign with your wallet"
+    private static let maximumBiometricExpirationTime: TimeInterval = 300
 
     func protection(for policy: BiometricPolicy) throws(DeviceSignerError) -> KeyProtection {
         switch policy {
@@ -50,7 +51,7 @@ extension DeviceSignerKeychainStorage {
             try authenticator.checkAvailability()
             return .biometrics(sessionDuration: nil, enrollment: authenticator.enrollment())
         case .session(let duration):
-            guard duration.isFinite, duration > 0 else { throw .invalidBiometricPolicy }
+            guard duration > 0, duration <= Self.maximumBiometricExpirationTime else { throw .invalidBiometricPolicy }
             try authenticator.checkAvailability()
             return .biometrics(sessionDuration: duration, enrollment: authenticator.enrollment())
         }
