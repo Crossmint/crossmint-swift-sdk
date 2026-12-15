@@ -27,7 +27,6 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
     var mapAddressToKeyError: DeviceSignerError?
     var signMessageError: DeviceSignerError?
     var supportedMLDSAAlgorithms: Set<DeviceKeyAlgorithm> = []
-    private(set) var lastAllowedAlgorithms: [DeviceKeyAlgorithm]?
     private(set) var lastSignedMessage: String?
 
     func isAvailable() -> Bool { true }
@@ -87,7 +86,6 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
         address: String?,
         allowing algorithms: [DeviceKeyAlgorithm]
     ) async throws(DeviceSignerError) -> DeviceKey {
-        lastAllowedAlgorithms = algorithms
         guard let algorithm = algorithms.first(where: { $0 == .p256 || supportedMLDSAAlgorithms.contains($0) }),
               algorithm != .p256 else {
             return DeviceKey(publicKeyBase64: try await generateKey(address: address), algorithm: .p256)
