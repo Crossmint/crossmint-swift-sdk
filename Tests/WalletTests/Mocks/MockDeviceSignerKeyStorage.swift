@@ -86,8 +86,10 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
         address: String?,
         allowing algorithms: [DeviceKeyAlgorithm]
     ) async throws(DeviceSignerError) -> DeviceKey {
-        guard let algorithm = algorithms.first(where: { $0 == .p256 || supportedMLDSAAlgorithms.contains($0) }),
-              algorithm != .p256 else {
+        guard let algorithm = algorithms.first(where: { $0 == .p256 || supportedMLDSAAlgorithms.contains($0) }) else {
+            throw .keyGenerationFailed
+        }
+        guard algorithm != .p256 else {
             return DeviceKey(publicKeyBase64: try await generateKey(address: address), algorithm: .p256)
         }
         if let generateKeyError {

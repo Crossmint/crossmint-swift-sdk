@@ -264,6 +264,17 @@ struct DefaultCrossmintWalletsTests {
         #expect(await wallet.selectedSigner?.locator?.value == MockDeviceSignerKeyStorage.mlDSALocator(.mlDSA87))
     }
 
+    @Test
+    func registersAP256DeviceKeyForANewStellarWalletWhenTheDeviceCannotMakeMLDSA87() async throws {
+        walletService.createWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+
+        let wallet = try await createStellarWallet()
+
+        let publicKeyBase64 = try #require(await keyStorage.getKey(address: wallet.address))
+        #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
+        #expect(walletService.createWalletCallCount == 1)
+    }
+
     @Test(arguments: [
         ("solana", "WalletSolanaEmail"),
         ("base-sepolia", "WalletEVMEmail")
@@ -280,6 +291,49 @@ struct DefaultCrossmintWalletsTests {
 
         let publicKeyBase64 = try #require(await keyStorage.getKey(address: wallet.address))
         #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
+    }
+
+    @Test
+    func retriesOnceWithAP256DeviceKeyWhenTheMLDSAKeyTypeIsRejected() async throws {
+        keyStorage.supportedMLDSAAlgorithms = [.mlDSA87]
+        walletService.createWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+        walletService.createWalletErrors = [.deviceSignerKeyTypeNotSupported("not supported")]
+        let mlDSAKeyBase64 = MockDeviceSignerKeyStorage.mlDSAPublicKey(.mlDSA87).base64EncodedString()
+
+        let wallet = try await createStellarWallet()
+
+        #expect(walletService.createWalletCallCount == 2)
+        let publicKeyBase64 = try #require(await keyStorage.getKey(address: wallet.address))
+        let p256Key = try #require(DevicePublicKey(publicKeyBase64: publicKeyBase64))
+        let mlDSAKey = try #require(DevicePublicKey(publicKeyBase64: mlDSAKeyBase64))
+        let sentKeys = walletService.allCreateWalletParams.map { $0.config.delegatedSigners?.map(\.signer) }
+        #expect(sentKeys == [
+            [.device(publicKey: mlDSAKey, name: "Test Device")],
+            [.device(publicKey: p256Key, name: "Test Device")]
+        ])
+        #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
+        #expect(!keyStorage.hasKey(publicKeyBase64: mlDSAKeyBase64))
+        #expect(await wallet.needsRecovery() == false)
+    }
+
+    @Test
+    func surfacesTheP256RetryErrorWhenTheMLDSAKeyTypeIsRejected() async throws {
+        keyStorage.supportedMLDSAAlgorithms = [.mlDSA87]
+        walletService.createWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+        walletService.createWalletErrors = [
+            .deviceSignerKeyTypeNotSupported("not supported"),
+            .walletGeneric("backend down")
+        ]
+
+        await #expect {
+            _ = try await createStellarWallet()
+        } throws: { error in
+            guard case .walletGeneric = error as? WalletError else { return false }
+            return true
+        }
+        #expect(walletService.createWalletCallCount == 2)
+        #expect(keyStorage.pendingKeys.isEmpty)
+        #expect(keyStorage.keysByAddress.isEmpty)
     }
 
     @Test(arguments: MockDeviceSignerKeyStorage.ML_DSA_ALGORITHMS)
