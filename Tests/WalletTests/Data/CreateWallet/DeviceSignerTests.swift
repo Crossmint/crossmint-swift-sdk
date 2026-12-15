@@ -61,6 +61,16 @@ struct WalletDeviceSignerTests {
         #expect(storage.lastSignedMessage == Data(repeating: 0xab, count: 32).base64EncodedString())
     }
 
+    @Test func signsABase64MLDSAMessageThatStartsWith0xAsBase64() async throws {
+        storage.supportedMLDSAAlgorithms = [.mlDSA87]
+        _ = try await storage.generateKey(address: address, allowing: [.mlDSA87])
+        let message = "0x" + String(repeating: "A", count: 41) + "="
+
+        _ = try await signer.approvals(for: message)
+
+        #expect(storage.lastSignedMessage == message)
+    }
+
     @Test(arguments: MockDeviceSignerKeyStorage.ML_DSA_ALGORITHMS)
     func rejectsAnMLDSAMessageThatIsNot32Bytes(algorithm: DeviceKeyAlgorithm) async throws {
         storage.supportedMLDSAAlgorithms = [algorithm]

@@ -56,7 +56,10 @@ struct DeviceSigner: ApprovalSigner {
     }
 
     private func mlDSAPayload(from message: String) throws(SignerError) -> Data {
-        let payload = message.hasPrefix("0x") ? Data(hex: message) : Data(base64Encoded: message)
+        let hexDigits = message.dropFirst(2)
+        let isHex = message.hasPrefix("0x") && !hexDigits.isEmpty && hexDigits.count.isMultiple(of: 2)
+            && hexDigits.allSatisfy { $0.isASCII && $0.isHexDigit }
+        let payload = isHex ? Data(hex: message) : Data(base64Encoded: message)
         guard let payload, payload.count == 32 else { throw .invalidMessage }
         return payload
     }
