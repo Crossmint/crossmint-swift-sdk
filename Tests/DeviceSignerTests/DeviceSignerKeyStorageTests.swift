@@ -89,6 +89,17 @@ struct DeviceSignerKeychainStorageTests {
         #expect(keychain.hasMatchingKey(publicKeyBase64: "PUB") { $0.data == keyData ? "PUB" : nil } == true)
     }
 
+    @Test("publicKeys lists pending keys and keys mapped to an address")
+    func publicKeysListsPendingAndMappedKeys() throws {
+        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
+        try keychain.save(Data("pending".utf8), tag: pendingTag("PENDING"))
+        try keychain.save(Data("mapped".utf8), tag: walletTag("0xabc"))
+
+        let publicKeys = keychain.publicKeys { String(data: $0.data, encoding: .utf8)?.uppercased() }
+
+        #expect(Set(publicKeys) == ["PENDING", "MAPPED"])
+    }
+
     @Test("hasMatchingKey is false when no key material is present")
     func hasMatchingKeyFalseWhenAbsent() {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())

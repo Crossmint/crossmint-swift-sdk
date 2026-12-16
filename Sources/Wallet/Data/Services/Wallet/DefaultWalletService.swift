@@ -321,6 +321,9 @@ struct DefaultWalletService: WalletService {
         if code == "DEVICE_SIGNER_NOT_SUPPORTED" {
             return .deviceSignerNotSupported(message ?? "Device signers are not supported for this wallet's provider.")
         }
+        if code == "DEVICE_SIGNER_KEY_TYPE_NOT_SUPPORTED" {
+            return .deviceSignerKeyTypeNotSupported(message ?? "The wallet does not accept this device key type.")
+        }
         guard let recoveryCode = WalletError.RecoveryConfigCode(rawValue: code) else { return nil }
         switch recoveryCode {
         case .invalidConfig, .signerRequired, .notSupportedOnChain:
