@@ -60,13 +60,7 @@ struct CrossmintTEEOnboardingTests {
         fixture.webProxy.configureResponse(for: StartOnboardingResponse.self, response: ready)
         fixture.configureSignResponse(signature: "0x1234")
 
-        // No OTP was sent. Cancel any unexpected prompt so a regression fails without hanging.
-        let cancelPrompt = Task {
-            await fixture.waitForOTPRequired()
-            if !Task.isCancelled {
-                fixture.tee.cancelOTP()
-            }
-        }
+        let cancelPrompt = cancelUnexpectedPrompt(in: fixture)
         defer { cancelPrompt.cancel() }
         let transaction = SignerFrameMessages.createTestTransaction()
         let signature = try await fixture.signTransaction(transaction: transaction)
@@ -92,6 +86,8 @@ struct CrossmintTEEOnboardingTests {
         await fixture.waitForOTPRequired()
         fixture.tee.provideOTP("123456")
 
+        let cancelPrompt = cancelUnexpectedPrompt(in: fixture)
+        defer { cancelPrompt.cancel() }
         await #expect(throws: CrossmintTEE.Error.generic("Failed to complete onboarding")) {
             _ = try await signTask.value
         }
@@ -170,5 +166,15 @@ struct CrossmintTEEOnboardingTests {
         _ = try await signTask.value
 
         try fixture.verifyOnboardingRequests(authId: "phone:+15551234567", channel: .whatsapp, otp: "123456")
+    }
+
+    // A regression that waits for an unsent code must fail without hanging the test.
+    private func cancelUnexpectedPrompt(in fixture: TEETestFixture) -> Task<Void, Never> {
+        Task {
+            await fixture.waitForOTPRequired()
+            if !Task.isCancelled {
+                fixture.tee.cancelOTP()
+            }
+        }
     }
 }
