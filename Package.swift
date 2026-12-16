@@ -284,3 +284,5 @@ let package = Package(
         )
     ]
 )
+
+// Integration CI metadata marker.
