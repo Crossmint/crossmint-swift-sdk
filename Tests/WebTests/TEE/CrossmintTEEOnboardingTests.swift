@@ -48,6 +48,57 @@ struct CrossmintTEEOnboardingTests {
         try fixture.verifySignRequest(expectedTransaction: transaction)
     }
 
+    @Test func signsWithoutWaitingForAnOTPWhenStartReturnsReady() async throws {
+        let fixture = TEETestFixture()
+        await fixture.setupAuthentication()
+        try await fixture.setupHandshake()
+        fixture.configureNewDevice()
+        let ready = StartOnboardingResponse(
+            event: StartOnboardingResponse.messageType,
+            data: .init(status: .success, signerStatus: .ready, error: nil)
+        )
+        fixture.webProxy.configureResponse(for: StartOnboardingResponse.self, response: ready)
+        fixture.configureSignResponse(signature: "0x1234")
+
+        // No OTP was sent. Cancel any unexpected prompt so a regression fails without hanging.
+        let cancelPrompt = Task {
+            await fixture.waitForOTPRequired()
+            if !Task.isCancelled {
+                fixture.tee.cancelOTP()
+            }
+        }
+        defer { cancelPrompt.cancel() }
+        let transaction = SignerFrameMessages.createTestTransaction()
+        let signature = try await fixture.signTransaction(transaction: transaction)
+
+        #expect(signature == "0x1234")
+        #expect(fixture.webProxy.completeOnboardingRequestCount == 0)
+        try fixture.verifySignRequest(expectedTransaction: transaction)
+    }
+
+    @Test func stopsBeforeSigningWhenTheFrameRejectsCompletion() async throws {
+        let fixture = TEETestFixture()
+        await fixture.setupAuthentication()
+        try await fixture.setupHandshake()
+        fixture.configureNewDevice()
+        fixture.configureOnboardingFlow()
+        fixture.configureSignResponse(signature: "unexpected")
+        let rejection = SignerFrameMessages.createCompleteOnboardingResponse(status: .error)
+        fixture.webProxy.configureResponse(for: CompleteOnboardingResponse.self, response: rejection)
+
+        let signTask = Task {
+            try await fixture.signTransaction(transaction: SignerFrameMessages.createTestTransaction())
+        }
+        await fixture.waitForOTPRequired()
+        fixture.tee.provideOTP("123456")
+
+        await #expect(throws: CrossmintTEE.Error.generic("Failed to complete onboarding")) {
+            _ = try await signTask.value
+        }
+        #expect(fixture.webProxy.lastSentMessage(ofType: NonCustodialSignRequest.self) == nil)
+        #expect(fixture.webProxy.completeOnboardingRequestCount == 1)
+    }
+
     @Test func failsWithUserCancelledWhenOTPIsCancelled() async throws {
         let fixture = TEETestFixture()
         await fixture.setupAuthentication()
