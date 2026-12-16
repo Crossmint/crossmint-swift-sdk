@@ -18,7 +18,7 @@ struct DataDogLogFormatterTests {
     static let THREAD_NAME = "main"
     static let STRUCTURED_OBJECTS: [(String, [String: String])] = [
         ("os", ["name": "iOS", "version": "26.0", "build": "23A340"]),
-        ("device", ["name": "Tomas iPhone", "model": "iPhone", "brand": "Apple", "architecture": "arm64e"]),
+        ("device", ["model": "iPhone", "brand": "Apple", "architecture": "arm64e"]),
         ("logger", [
             "name": LOGGER_NAME, "version": SDKVersion.version, "thread_name": THREAD_NAME, "app_id": HOSTNAME
         ])
@@ -40,7 +40,7 @@ struct DataDogLogFormatterTests {
         cellularTechnology: String? = "5G"
     ) -> DeviceInfoCache {
         DeviceInfoCache(
-            model: "iPhone", deviceName: "Tomas iPhone", brand: "Apple", osName: "iOS", osVersion: "26.0",
+            model: "iPhone", brand: "Apple", osName: "iOS", osVersion: "26.0",
             osBuild: "23A340", architecture: "arm64e", appVersion: "3.1.4", appBuild: "42",
             networkConnectionType: networkConnectionType, cellularTechnology: cellularTechnology
         )
@@ -155,7 +155,7 @@ struct DataDogLogFormatterTests {
         #expect(payload["build_version"] == nil)
         #expect(payload["version"] as? String == "3.1.4")
         #expect(payload["device"] as? [String: String] == [
-            "name": "Tomas iPhone", "model": "iPhone", "brand": "Apple", "architecture": "arm64e"
+            "model": "iPhone", "brand": "Apple", "architecture": "arm64e"
         ])
     }
 
