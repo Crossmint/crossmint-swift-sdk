@@ -30,9 +30,14 @@ package actor BiometricSessions {
     private var sessions: [String: Session] = [:]
     private var checks: [String: Check] = [:]
     private let now: @Sendable () -> UInt64
+    private let waitsForCheck: @Sendable () -> Void
 
-    package init(now: @escaping @Sendable () -> UInt64 = { clock_gettime_nsec_np(CLOCK_MONOTONIC) }) {
+    package init(
+        now: @escaping @Sendable () -> UInt64 = { clock_gettime_nsec_np(CLOCK_MONOTONIC) },
+        waitsForCheck: @escaping @Sendable () -> Void = {}
+    ) {
         self.now = now
+        self.waitsForCheck = waitsForCheck
     }
 
     func context(
@@ -58,6 +63,7 @@ package actor BiometricSessions {
             })
             checks[tag] = check
         }
+        waitsForCheck()
         let result = await check.task.value
         guard checks[tag]?.task == check.task else { return try result.get() }
         checks[tag] = nil

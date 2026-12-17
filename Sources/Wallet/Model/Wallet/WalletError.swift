@@ -27,10 +27,10 @@ public enum WalletError: CrossmintError {
     case recoveryConfigRejected(code: RecoveryConfigCode, message: String)
     /// The signer is a member of more than one quorum. Name the quorum with the `signer` parameter.
     case quorumSelectionAmbiguous(quorums: [SignerLocator])
-    /// Face ID or Touch ID stopped the SDK from creating a device signer key.
+    /// Face ID or Touch ID blocked the creation of a device signer key.
     ///
     /// The associated error tells why, for example ``DeviceSignerError/biometricNotEnrolled``.
-    /// Use the recovery signer or another signer of the wallet until the user fixes it.
+    /// Until the cause is fixed, use another signer of the wallet.
     case deviceSignerBiometrics(DeviceSignerError)
 
     /// The reason the SDK or Crossmint rejected a recovery method list.

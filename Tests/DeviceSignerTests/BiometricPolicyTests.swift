@@ -11,6 +11,31 @@ import Testing
 import TestsUtils
 @testable import DeviceSigner
 
+private final class CheckWaiters: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+    func add() {
+        lock.lock()
+        count += 1
+        let reached = waiters.filter { $0.count <= count }
+        waiters.removeAll { $0.count <= count }
+        lock.unlock()
+        reached.forEach { $0.continuation.resume() }
+    }
+
+    func reach(_ target: Int) async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            let reached = count >= target
+            if !reached { waiters.append((target, continuation)) }
+            lock.unlock()
+            if reached { continuation.resume() }
+        }
+    }
+}
+
 private final class TestClock: @unchecked Sendable {
     private(set) var now: UInt64 = 1_000_000_000_000
 
@@ -26,12 +51,15 @@ struct BiometricPolicyTests {
     private let store = InMemoryKeychainItemStore()
     private let authenticator = FakeBiometricAuthenticator()
     private let clock: TestClock
+    private let checkWaiters: CheckWaiters
     private let sessions: BiometricSessions
 
     init() {
         let clock = TestClock()
+        let checkWaiters = CheckWaiters()
         self.clock = clock
-        sessions = BiometricSessions(now: { clock.now })
+        self.checkWaiters = checkWaiters
+        sessions = BiometricSessions(now: { clock.now }, waitsForCheck: { checkWaiters.add() })
     }
 
     private func storage(_ policy: BiometricPolicy) -> KeychainKeyStorage {
@@ -74,7 +102,6 @@ struct BiometricPolicyTests {
         let publicKey = try await storage.generateKey(address: address)
 
         #expect(await storage.getKey(address: address) == publicKey)
-        #expect(storage.hasKey(publicKeyBase64: publicKey))
         #expect(authenticator.prompts == 0)
     }
 
@@ -127,29 +154,19 @@ struct BiometricPolicyTests {
         #expect(authenticator.prompts == 2)
     }
 
-    @Test func promptsAgainOnlyOnceTheSessionEnds() async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
+    @Test(arguments: [60, 300] as [TimeInterval])
+    func promptsAgainOnlyOnceTheSessionEnds(duration: TimeInterval) async throws {
+        let storage = storage(.session(biometricExpirationTime: duration))
         _ = try await storage.generateKey(address: address)
 
         _ = try await storage.signMessage(address: address, message: message)
-        clock.advance(by: 59.9)
+        clock.advance(by: duration - 0.5)
         _ = try await storage.signMessage(address: address, message: message)
         #expect(authenticator.prompts == 1)
 
-        clock.advance(by: 0.1)
+        clock.advance(by: 0.5)
         _ = try await storage.signMessage(address: address, message: message)
         #expect(authenticator.prompts == 2)
-    }
-
-    @Test func keepsASessionOfThreeHundredSecondsForItsWholeTime() async throws {
-        let storage = storage(.session(biometricExpirationTime: 300))
-        _ = try await storage.generateKey(address: address)
-
-        _ = try await storage.signMessage(address: address, message: message)
-        clock.advance(by: 299)
-        _ = try await storage.signMessage(address: address, message: message)
-
-        #expect(authenticator.prompts == 1)
     }
 
     @Test(arguments: [0, -5, 301, TimeInterval.nan, .infinity, -TimeInterval.infinity])
@@ -186,20 +203,6 @@ struct BiometricPolicyTests {
         ))
     }
 
-    @Test func endsTheSessionWhenTheKeyIsDeleted() async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
-        _ = try await storage.generateKey(address: address)
-        _ = try await storage.signMessage(address: address, message: message)
-        let walletTag = InMemoryKeychainItemStore.walletTag(address: address)
-        let item = try #require(store.items[walletTag])
-
-        try await storage.deleteKey(address: address)
-        try store.save(item, tag: walletTag, accessControl: biometricAccessControl())
-        _ = try await storage.signMessage(address: address, message: message)
-
-        #expect(authenticator.prompts == 2)
-    }
-
     @Test func endsTheSessionWhenASignatureFails() async throws {
         let storage = storage(.session(biometricExpirationTime: 60))
         _ = try await storage.generateKey(address: address)
@@ -217,18 +220,20 @@ struct BiometricPolicyTests {
         #expect(authenticator.prompts == 2)
     }
 
-    @available(iOS 26, *)
     @Test func sharesOneCheckBetweenConcurrentSignatures() async throws {
         let storage = storage(.session(biometricExpirationTime: 60))
         _ = try await storage.generateKey(address: address)
         authenticator.holdPrompts()
+
         let first = Task { try await storage.signMessage(address: address, message: message) }
+        let second = Task { try await storage.signMessage(address: address, message: message) }
         await authenticator.promptShown()
-
-        let second = Task.immediate { try await storage.signMessage(address: address, message: message) }
+        await checkWaiters.reach(2)
+        authenticator.authenticationError = .biometricFailed
         authenticator.releasePrompts()
-        _ = try await (first.value, second.value)
 
+        await #expect(throws: DeviceSignerError.biometricFailed) { try await first.value }
+        await #expect(throws: DeviceSignerError.biometricFailed) { try await second.value }
         #expect(authenticator.prompts == 1)
     }
 

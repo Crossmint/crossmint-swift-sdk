@@ -1,14 +1,16 @@
 extension DeviceSignerKeyStorage where Self == SecureEnclaveKeyStorage {
-    /// The key storage backend for the current device: Secure Enclave-backed storage
-    /// when the hardware is available, otherwise Keychain-backed storage.
+    /// The key storage for this device.
+    ///
+    /// It uses the Secure Enclave when the device has one, and the Keychain if not.
     public static var `default`: DeviceSignerKeyStorage {
         .default(biometricPolicy: .none)
     }
 
-    /// The key storage backend for the current device, which creates keys with `biometricPolicy`.
+    /// Creates the key storage for this device.
     ///
-    /// The storage is Secure Enclave-backed when the hardware is available, otherwise Keychain-backed.
-    /// Keys that already exist keep the policy they were created with.
+    /// It uses the Secure Enclave when the device has one, and the Keychain if not.
+    ///
+    /// New keys get `biometricPolicy`. Keys that already exist keep their own policy.
     ///
     /// ```swift
     /// CrossmintSDK.configure(
