@@ -35,7 +35,7 @@ let package = Package(
         .package(url: "https://github.com/bitflying/SwiftKeccak", exact: "0.1.2"),
         .package(url: "https://github.com/attaswift/BigInt", from: "5.4.0"),
         .package(url: "https://github.com/ekscrypto/SwiftEmailValidator", exact: "1.0.4"),
-        .package(url: "https://github.com/valpackett/SwiftCBOR", exact: "0.5.0"),
+        .package(url: "https://github.com/valpackett/SwiftCBOR", exact: "0.6.0"),
         // Plugins
         // If the Swiftlint version is updated, update the binary in the Makefile.
         .package(url: "https://github.com/SimplyDanny/SwiftLintPlugins", exact: "0.59.1")
