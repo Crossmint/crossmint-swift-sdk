@@ -45,7 +45,7 @@ struct SplashScreen: View {
             VStack {
                 Image("SplashIcon")
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(width: 150, height: 150)
             }
 
