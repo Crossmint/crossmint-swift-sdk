@@ -3,6 +3,7 @@
 //  SmartWalletsDemo
 //
 
+import CrossmintClient
 import SwiftUI
 
 struct SignerRow: View {
@@ -17,7 +18,7 @@ struct SignerRow: View {
     var onRemove: (() -> Void)?
 
     static func typeLabel(for locator: String) -> String {
-        if locator.hasPrefix("device:") { return "Device" }
+        if locator.hasPrefix("device:") { return "Device · \(deviceKeyType(for: locator))" }
         if locator.hasPrefix("passkey:") { return "Passkey" }
         if locator.hasPrefix("email:") { return "Email" }
         if locator.hasPrefix("phone:") { return "Phone" }
@@ -26,6 +27,10 @@ struct SignerRow: View {
         if locator.hasPrefix("server:") { return "Server" }
         if locator.hasPrefix("quorum:") { return "Quorum" }
         return "Unknown"
+    }
+
+    private static func deviceKeyType(for locator: String) -> String {
+        DevicePublicKey(publicKeyBase64: value(for: locator)) != nil ? "P-256" : "ML-DSA-87"
     }
 
     static func icon(for locator: String) -> String {
