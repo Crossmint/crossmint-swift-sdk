@@ -11,6 +11,7 @@ import Foundation
 ///
 /// The storage sets the policy of each key when it creates the key. A key keeps that policy:
 /// signing always follows the policy of the key, not the policy of the storage that signs.
+/// The policy applies to P-256, ML-DSA-65 and ML-DSA-87 keys. Key creation never shows a prompt.
 /// Apps that use Face ID must set `NSFaceIDUsageDescription` in their `Info.plist`.
 public enum BiometricPolicy: Sendable, Equatable {
     /// No prompt. The key signs whenever the device is unlocked.

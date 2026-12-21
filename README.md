@@ -37,11 +37,13 @@ A session stops at each of these events:
 
 The policy applies only to keys that the storage creates. A key keeps the policy that it got at creation.
 
+The policy applies to every key type: P-256 keys, and on iOS 26 or later the ML-DSA-65 and ML-DSA-87 keys in the Secure Enclave. New Stellar wallets use ML-DSA-87 keys. If the device has no Secure Enclave, the SDK keeps P-256 keys in the Keychain under the same policy.
+
 Only Face ID or Touch ID can unlock a protected key. The device passcode cannot unlock it.
 
 If the user adds or removes a face or finger, the protected key cannot sign again. The SDK throws `DeviceSignerError.biometricKeyInvalidated`.
 
-`getKey(address:)` and `hasKey(publicKeyBase64:)` never show a prompt.
+Key creation, `getKey(address:)` and `hasKey(publicKeyBase64:)` never show a prompt, for every key type.
 
 #### Biometric Errors
 Each error has a fallback for the user:
