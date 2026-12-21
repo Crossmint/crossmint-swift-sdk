@@ -27,7 +27,7 @@ EVM_BUNDLE_ID := com.paella.SmartWalletsDemo
 # ==========================================
 
 # SwiftLint binary from build artifacts
-swiftlint_bin := .build/artifacts/swiftlintplugins/SwiftLintBinary/SwiftLintBinary.artifactbundle/swiftlint-0.59.1-macos/bin/swiftlint
+swiftlint_bin := .build/artifacts/swiftlintplugins/SwiftLintBinary/SwiftLintBinary.artifactbundle/macos/swiftlint
 
 # ==========================================
 # Functions
