@@ -8,58 +8,6 @@ Take a look at the following screenshot to see a valid configuration. (As you ca
 
 [![Xcode screenshot showing the scheme configuration](/images/crossmint-demo-environment-setup.png)
 
-### Device Signer Biometrics
-A device signer key can require Face ID or Touch ID before it signs.
-
-To set the policy for new keys, give a `BiometricPolicy` to the key storage when you configure the SDK:
-
-```swift
-CrossmintSDK.configure(
-    apiKey: apiKey,
-    deviceSignerKeyStorage: .default(biometricPolicy: .session(biometricExpirationTime: 300))
-)
-```
-
-Add the `NSFaceIDUsageDescription` key to the `Info.plist` file of your app. iOS needs this key before the app can use Face ID.
-
-| Policy | Prompt |
-| --- | --- |
-| `.none` | No prompt. This is the default policy. |
-| `.always` | One prompt for each signature. |
-| `.session(biometricExpirationTime:)` | One prompt. Then the key signs without a prompt for `biometricExpirationTime` seconds. |
-
-Use a `biometricExpirationTime` of more than 0 and at most 300 seconds. Other values make key creation throw `DeviceSignerError.invalidBiometricPolicy`.
-
-A session stops at each of these events:
-- The app quits.
-- A signature fails.
-- The app deletes or replaces the key.
-
-The policy applies only to keys that the storage creates. A key keeps the policy that it got at creation.
-
-Only Face ID or Touch ID can unlock a protected key. The device passcode cannot unlock it.
-
-If the user adds or removes a face or finger, the protected key cannot sign again. The SDK throws `DeviceSignerError.biometricKeyInvalidated`.
-
-`getKey(address:)` and `hasKey(publicKeyBase64:)` never show a prompt.
-
-#### Biometric Errors
-Each error has a fallback for the user:
-
-| Error | Cause | Fallback |
-| --- | --- | --- |
-| `DeviceSignerError.biometricCancelled` | The user closed the prompt. | Let the user try again. |
-| `DeviceSignerError.biometricFailed` | Face ID or Touch ID did not recognize the user, or it is locked. | Let the user try again, or use another signer of the wallet. |
-| `DeviceSignerError.biometricUnavailable` | The device has no Face ID or Touch ID, or the app cannot use it. | Use the `.none` policy on this device, or use another signer. |
-| `DeviceSignerError.biometricNotEnrolled` | The device has no enrolled face or finger. | Ask the user to set up Face ID or Touch ID, or use the `.none` policy. |
-| `DeviceSignerError.biometricKeyInvalidated` | The user added or removed a face or finger after the SDK created the key. The key cannot sign again. | Call `recover()` on the wallet. It registers a new device signer key. |
-| `DeviceSignerError.invalidBiometricPolicy` | `biometricExpirationTime` is 0 or less, or more than 300 seconds. | Use a `biometricExpirationTime` of more than 0 and at most 300 seconds, or the `.always` policy. |
-
-Wallet calls wrap these errors:
-- A transaction throws `TransactionError.transactionSigningFailed`. If the user closed the prompt, it throws `TransactionError.userCancelled`.
-- A signature throws `SignatureError.signingFailed(underlyingError:)`. If the user closed the prompt, it throws `SignatureError.userCancelled`.
-- `recover()` and `addSigner(.device)` throw `WalletError.deviceSignerBiometrics` if Face ID or Touch ID stops a new key.
-
 ### How to Run Tests
 Run the unit suite with `make test`. It builds for the iOS simulator through `xcodebuild`, which is what CI runs.
 
