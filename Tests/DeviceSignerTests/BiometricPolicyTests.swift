@@ -310,6 +310,19 @@ struct BiometricPolicyTests {
         }
     }
 
+    @Test func reportsAFailedSignatureForAProtectedKeyThatCannotBeRebuilt() async throws {
+        let storage = storage(.always)
+        _ = try await storage.generateKey(address: address)
+        store.corrupt(tag: InMemoryKeychainItemStore.walletTag(address: address))
+
+        await #expect {
+            try await storage.signMessage(address: address, message: message)
+        } throws: { error in
+            guard case .signingFailed = error as? DeviceSignerError else { return false }
+            return true
+        }
+    }
+
     @Test func doesNotSignWithAKeyReplacedWhileThePromptIsUp() async throws {
         let storage = storage(.always)
         _ = try await storage.generateKey(address: address)
