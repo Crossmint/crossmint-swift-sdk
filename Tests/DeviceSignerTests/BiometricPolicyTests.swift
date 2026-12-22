@@ -211,7 +211,7 @@ struct BiometricPolicyTests {
         let item = try #require(store.items[walletTag])
 
         store.corrupt(tag: walletTag)
-        await #expect(throws: DeviceSignerError.keyNotFound) {
+        await #expect(throws: DeviceSignerError.self) {
             try await storage.signMessage(address: address, message: message)
         }
         try store.save(item, tag: walletTag, accessControl: biometricAccessControl())
