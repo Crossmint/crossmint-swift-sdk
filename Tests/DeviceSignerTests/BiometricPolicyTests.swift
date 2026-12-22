@@ -49,16 +49,14 @@ struct BiometricPolicyTests {
     private let message = Data(UUID().uuidString.utf8).base64EncodedString()
     private let store = InMemoryKeychainItemStore()
     private let authenticator = FakeBiometricAuthenticator()
-    private let clock: TestClock
-    private let checkWaiters: CheckWaiters
+    private let clock = TestClock()
+    private let checkWaiters = CheckWaiters()
     private let sessions: BiometricSessions
 
     init() {
-        let clock = TestClock()
-        let checkWaiters = CheckWaiters()
-        self.clock = clock
-        self.checkWaiters = checkWaiters
-        sessions = BiometricSessions(now: { clock.now }, waitsForCheck: { checkWaiters.add() })
+        sessions = BiometricSessions(
+            now: { [clock] in clock.now }, waitsForCheck: { [checkWaiters] in checkWaiters.add() }
+        )
     }
 
     private func storage(_ policy: BiometricPolicy) -> KeychainKeyStorage {
@@ -156,31 +154,27 @@ struct BiometricPolicyTests {
 
     @Test(arguments: [DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable])
     func reportsAFailedCheckWithoutStartingASession(error: DeviceSignerError) async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
         authenticator.authenticationError = error
 
-        await #expect(throws: error) {
-            try await storage.signMessage(address: address, message: message)
-        }
+        await #expect(throws: error) { try await sign(storage) }
         authenticator.authenticationError = nil
-        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await sign(storage)
 
         #expect(authenticator.prompts == 2)
     }
 
     @Test(arguments: [60, 300] as [TimeInterval])
     func promptsAgainOnlyOnceTheSessionEnds(duration: TimeInterval) async throws {
-        let storage = storage(.session(biometricExpirationTime: duration))
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.session(biometricExpirationTime: duration))
 
-        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await sign(storage)
         clock.advance(by: duration - 0.5)
-        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await sign(storage)
         #expect(authenticator.prompts == 1)
 
         clock.advance(by: 0.5)
-        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await sign(storage)
         #expect(authenticator.prompts == 2)
     }
 
@@ -193,54 +187,46 @@ struct BiometricPolicyTests {
     }
 
     @Test func promptsForEachKeyInItsOwnSession() async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
         let otherAddress = UUID().uuidString
-        _ = try await storage.generateKey(address: address)
         _ = try await storage.generateKey(address: otherAddress)
 
-        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await sign(storage)
         _ = try await storage.signMessage(address: otherAddress, message: message)
 
         #expect(authenticator.prompts == 2)
     }
 
     @Test func promptsForAKeyThatReplacedTheKeyOfTheSession() async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
-        _ = try await storage.generateKey(address: address)
-        _ = try await storage.signMessage(address: address, message: message)
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        _ = try await sign(storage)
 
         let replacement = try await storage.generateKey(address: address)
-        let signature = try await storage.signMessage(address: address, message: message)
+        let signature = try await sign(storage)
 
         #expect(authenticator.prompts == 2)
-        #expect(P256SignatureCheck.verifies(
-            r: signature.r, s: signature.s, publicKeyBase64: replacement, messageBase64: message
-        ))
+        #expect(verifies(signature, replacement))
     }
 
     @Test func endsTheSessionWhenASignatureFails() async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
-        _ = try await storage.generateKey(address: address)
-        _ = try await storage.signMessage(address: address, message: message)
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        _ = try await sign(storage)
         let walletTag = InMemoryKeychainItemStore.walletTag(address: address)
 
         store.corrupt(tag: walletTag)
-        await #expect(throws: DeviceSignerError.self) {
-            try await storage.signMessage(address: address, message: message)
-        }
+        await #expect(throws: DeviceSignerError.self) { try await sign(storage) }
         store.restore(tag: walletTag)
-        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await sign(storage)
 
         #expect(authenticator.prompts == 2)
     }
 
     @Test func sharesOneCheckBetweenConcurrentSignatures() async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
         authenticator.holdPrompts()
 
-        let first = Task { try await storage.signMessage(address: address, message: message) }
-        let second = Task { try await storage.signMessage(address: address, message: message) }
+        let first = Task { try await sign(storage) }
+        let second = Task { try await sign(storage) }
         await authenticator.promptShown()
         await checkWaiters.reach(2)
         authenticator.authenticationError = .biometricFailed
@@ -330,34 +316,27 @@ struct BiometricPolicyTests {
         let replacement = try await storage.generateKey(address: address)
         authenticator.releasePrompts()
 
-        await #expect(throws: DeviceSignerError.keyNotFound) {
-            try await signing.value
-        }
+        await #expect(throws: DeviceSignerError.keyNotFound) { try await signing.value }
         let signature = try await sign(storage)
         #expect(verifies(signature, replacement))
     }
 
     @Test func keepsTheSessionOfAKeyThatReplacedAKeyWhosePromptWasUp() async throws {
-        let storage = storage(.session(biometricExpirationTime: 60))
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
         authenticator.holdPrompts()
-        let replacedKeySigning = Task { try await storage.signMessage(address: address, message: message) }
+        let replacedKeySigning = Task { try await sign(storage) }
         await authenticator.promptShown()
 
         let replacement = try await storage.generateKey(address: address)
-        let replacementSigning = Task { try await storage.signMessage(address: address, message: message) }
+        let replacementSigning = Task { try await sign(storage) }
         await checkWaiters.reach(2)
         authenticator.releasePrompts()
 
-        await #expect(throws: DeviceSignerError.keyNotFound) {
-            try await replacedKeySigning.value
-        }
+        await #expect(throws: DeviceSignerError.keyNotFound) { try await replacedKeySigning.value }
         _ = try await replacementSigning.value
-        let signature = try await storage.signMessage(address: address, message: message)
+        let signature = try await sign(storage)
         #expect(authenticator.prompts == 2)
-        #expect(P256SignatureCheck.verifies(
-            r: signature.r, s: signature.s, publicKeyBase64: replacement, messageBase64: message
-        ))
+        #expect(verifies(signature, replacement))
     }
 
     #if targetEnvironment(simulator)
