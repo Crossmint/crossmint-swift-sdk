@@ -388,7 +388,11 @@ struct BiometricPolicyTests {
             biometrics: .init(publicKey: "BAAA", sessionDuration: nil, enrollment: authenticator.enrolled)
         )
         let pendingTag = InMemoryKeychainItemStore.pendingTag(publicKeyBase64: "BAAA")
-        try store.save(KeychainItem(data: Data("enclave-key".utf8), record: record), tag: pendingTag, accessControl: nil)
+        try store.save(
+            KeychainItem(data: Data("enclave-key".utf8), record: record),
+            tag: pendingTag,
+            accessControl: nil
+        )
         let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: listedWith, authenticator: authenticator)
 
         #expect(storage.publicKeys() == (listed ? ["BAAA"] : []))
