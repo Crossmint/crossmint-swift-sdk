@@ -59,8 +59,9 @@ final public class CrossmintSDK: ObservableObject {
     ///   - apiKey: A client API key (prefixed `ck_`).
     ///   - logLevel: Controls SDK log verbosity. Defaults to `.error`.
     ///   - deviceSignerKeyStorage: The storage of device signer keys. To require Face ID or Touch ID
-    ///     for new keys, pass `.default(biometricPolicy:)`. Then add `NSFaceIDUsageDescription`
-    ///     to the `Info.plist` of the app.
+    ///     for new keys, pass `.default(biometricPolicy:)`.
+    ///
+    ///     Your app also needs `NSFaceIDUsageDescription` in its `Info.plist`.
     @MainActor public static func configure(
         apiKey: String,
         logLevel: LogLevel = .error,
