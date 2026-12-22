@@ -348,6 +348,7 @@ struct BiometricPolicyTests {
 
         #expect(await storage.getKey(address: address) == "BAAA")
         #expect(storage.hasKey(publicKeyBase64: "BAAA"))
+        #expect(storage.publicKeys() == ["BAAA"])
         #expect(authenticator.prompts == 0)
     }
 

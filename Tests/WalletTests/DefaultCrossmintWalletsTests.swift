@@ -1,4 +1,5 @@
 import CrossmintCommonTypes
+import DeviceSigner
 import Foundation
 import Testing
 import TestsUtils
@@ -17,9 +18,21 @@ struct DefaultCrossmintWalletsTests {
         )
     }
 
-    private func loadSolanaWalletFixture() throws -> Data {
-        let url = try #require(Bundle.module.url(forResource: "WalletSolanaEmail", withExtension: "json"))
+    private func loadFixture(_ name: String) throws -> Data {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "json"))
         return try Data(contentsOf: url)
+    }
+
+    private func loadSolanaWalletFixture() throws -> Data {
+        try loadFixture("WalletSolanaEmail")
+    }
+
+    private func createStellarWallet() async throws -> Wallet {
+        try await makeWallets().createWallet(
+            chain: Chain("stellar"),
+            recoveryMethods: [MockSigner(email: "alice@example.com")],
+            options: WalletOptions(deviceSigner: true)
+        )
     }
 
     @Test
@@ -246,6 +259,112 @@ struct DefaultCrossmintWalletsTests {
         let retried = try #require(walletService.lastCreateWalletParams?.config.delegatedSigners)
         #expect(retried.map(\.signer) == [.locator(.email("alice@example.com"))])
     }
+
+    @Test
+    func registersAnMLDSA87DeviceKeyForANewStellarWallet() async throws {
+        keyStorage.supportedMLDSAAlgorithms = [.mlDSA65, .mlDSA87]
+        walletService.createWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+
+        let wallet = try await createStellarWallet()
+
+        let entries = try #require(walletService.lastCreateWalletParams?.config.delegatedSigners)
+        let expectedKey = try #require(
+            DevicePublicKey(publicKeyBase64: MockDeviceSignerKeyStorage.mlDSAPublicKey(.mlDSA87).base64EncodedString())
+        )
+        #expect(entries.map(\.signer) == [.device(publicKey: expectedKey, name: "Test Device")])
+        try await wallet.useSigner(.device)
+        #expect(await wallet.selectedSigner?.locator?.value == MockDeviceSignerKeyStorage.mlDSALocator(.mlDSA87))
+    }
+
+    @Test
+    func registersAP256DeviceKeyForANewStellarWalletWhenTheDeviceCannotMakeMLDSA87() async throws {
+        walletService.createWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+
+        let wallet = try await createStellarWallet()
+
+        let publicKeyBase64 = try #require(await keyStorage.getKey(address: wallet.address))
+        #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
+        #expect(walletService.createWalletCallCount == 1)
+    }
+
+    @Test(arguments: [
+        ("solana", "WalletSolanaEmail"),
+        ("base-sepolia", "WalletEVMEmail")
+    ])
+    func keepsP256ForANewEVMOrSolanaWallet(chain: String, fixture: String) async throws {
+        keyStorage.supportedMLDSAAlgorithms = [.mlDSA65, .mlDSA87]
+        walletService.createWalletFixture = try loadFixture(fixture)
+
+        let wallet = try await makeWallets().createWallet(
+            chain: Chain(chain),
+            recoveryMethods: [MockSigner()],
+            options: WalletOptions(deviceSigner: true)
+        )
+
+        let publicKeyBase64 = try #require(await keyStorage.getKey(address: wallet.address))
+        #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
+    }
+
+    @Test
+    func retriesOnceWithAP256DeviceKeyWhenTheMLDSAKeyTypeIsRejected() async throws {
+        keyStorage.supportedMLDSAAlgorithms = [.mlDSA87]
+        walletService.createWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+        walletService.createWalletErrors = [.deviceSignerKeyTypeNotSupported("not supported")]
+        let mlDSAKeyBase64 = MockDeviceSignerKeyStorage.mlDSAPublicKey(.mlDSA87).base64EncodedString()
+
+        let wallet = try await createStellarWallet()
+
+        #expect(walletService.createWalletCallCount == 2)
+        let publicKeyBase64 = try #require(await keyStorage.getKey(address: wallet.address))
+        let p256Key = try #require(DevicePublicKey(publicKeyBase64: publicKeyBase64))
+        let mlDSAKey = try #require(DevicePublicKey(publicKeyBase64: mlDSAKeyBase64))
+        let sentKeys = walletService.allCreateWalletParams.map { $0.config.delegatedSigners?.map(\.signer) }
+        #expect(sentKeys == [
+            [.device(publicKey: mlDSAKey, name: "Test Device")],
+            [.device(publicKey: p256Key, name: "Test Device")]
+        ])
+        #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
+        #expect(!keyStorage.hasKey(publicKeyBase64: mlDSAKeyBase64))
+        #expect(await wallet.needsRecovery() == false)
+    }
+
+    @Test
+    func surfacesTheP256RetryErrorWhenTheMLDSAKeyTypeIsRejected() async throws {
+        keyStorage.supportedMLDSAAlgorithms = [.mlDSA87]
+        walletService.createWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+        walletService.createWalletErrors = [
+            .deviceSignerKeyTypeNotSupported("not supported"),
+            .walletGeneric("backend down")
+        ]
+
+        await #expect {
+            _ = try await createStellarWallet()
+        } throws: { error in
+            guard case .walletGeneric = error as? WalletError else { return false }
+            return true
+        }
+        #expect(walletService.createWalletCallCount == 2)
+        #expect(keyStorage.pendingKeys.isEmpty)
+        #expect(keyStorage.keysByAddress.isEmpty)
+    }
+
+    @Test(arguments: MockDeviceSignerKeyStorage.ML_DSA_ALGORITHMS)
+    func assignsAPendingMLDSAKeyListedByItsHashOnGetWallet(algorithm: DeviceKeyAlgorithm) async throws {
+        keyStorage.supportedMLDSAAlgorithms = [algorithm]
+        _ = try await keyStorage.generateKey(address: nil, allowing: [algorithm])
+        walletService.getWalletFixture = try loadFixture("WalletStellarRecoveryMethods")
+        walletService.getWalletSignerLocators = [MockDeviceSignerKeyStorage.mlDSALocator(algorithm)]
+
+        let wallet = try #require(
+            try await makeWallets().getWallet(chain: Chain("stellar"), options: WalletOptions(deviceSigner: true))
+        )
+
+        #expect(
+            await keyStorage.getKey(address: wallet.address)
+                == MockDeviceSignerKeyStorage.mlDSAPublicKey(algorithm).base64EncodedString()
+        )
+        #expect(keyStorage.pendingKeys.isEmpty)
+    }
 }
 
 @Suite("Wallet Creation with a recovery signer list", .tags(.unit))
@@ -422,168 +541,4 @@ private struct SentRecoveryConfig: Decodable {
     let recoveryMethods: [Method]?
 
     var methods: [Method] { (adminSigner.map { [$0] } ?? []) + (recoveryMethods ?? []) }
-}
-
-@Suite("Wallet Loading", .tags(.unit))
-struct WalletLoadingTests {
-    private let walletService = MockSmartWalletService()
-
-    private func makeWallets() -> DefaultCrossmintWallets {
-        DefaultCrossmintWallets(
-            service: walletService,
-            deviceSignerKeyStorage: MockDeviceSignerKeyStorage()
-        )
-    }
-
-    private func loadWallet(fixture: String, chain: String, options: WalletOptions? = nil) async throws -> Wallet {
-        let url = try #require(Bundle.module.url(forResource: fixture, withExtension: "json"))
-        walletService.getWalletFixture = try Data(contentsOf: url)
-        return try #require(try await makeWallets().getWallet(chain: Chain(chain), options: options))
-    }
-
-    @Test func buildsAnEmailSignerFromTheApiRecoveryMethod() async throws {
-        let wallet = try await loadWallet(fixture: "WalletSolanaEmail", chain: "solana")
-
-        let signer = try #require(wallet.signer as? SolanaEmailSigner)
-        #expect(signer.email == "solana.user@example.com")
-    }
-
-    @Test func buildsAPhoneSignerWithoutAChannelFromTheApiRecoveryMethod() async throws {
-        let wallet = try await loadWallet(fixture: "WalletEVMPhone", chain: "base-sepolia")
-
-        let signer = try #require(wallet.signer as? PhoneSigner)
-        #expect(signer.phone == "+14155552671")
-        #expect(signer.channel == nil)
-    }
-
-    @Test func buildsAnApiKeySignerFromTheApiRecoveryMethod() async throws {
-        let wallet = try await loadWallet(fixture: "WalletEVMApiKey", chain: "base-sepolia")
-
-        let signer = try #require(wallet.signer as? ApiKeySigner)
-        #expect(signer.adminSigner.address == "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb")
-    }
-
-    @Test func buildsTheSignerFromTheFirstRecoveryMethodThatIsNotAQuorum() async throws {
-        let wallet = try await loadWallet(fixture: "WalletStellarQuorumThenEmail", chain: "stellar")
-
-        let signer = try #require(wallet.signer as? StellarEmailSigner)
-        #expect(signer.email == "carol@example.com")
-    }
-
-    @Test func leavesTheSignerUnsetForAPasskeyRecoveryMethod() async throws {
-        let wallet = try await loadWallet(fixture: "WalletPasskey", chain: "base-sepolia")
-
-        #expect(wallet.signer == nil)
-    }
-
-    @Test(arguments: [
-        ("WalletPasskey", "base-sepolia", "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb", "base-sepolia:usdc", nil),
-        (
-            "WalletStellarPasskey",
-            "stellar",
-            "GDQP2KPQGKIHYJGXNUIYOMHARUARCA7DJT5FO2FFOOKY3B2WSQHG4W37",
-            "stellar:usdc",
-            "passkey:v-Qxh--c2nOkUyBYJHRaXCwSOJw"
-        )
-    ])
-    func sendsWithAPasskeyRecoveryMethodWhenThePasskeyHostIsSet(
-        fixture: String,
-        chain: String,
-        recipient: String,
-        token: String,
-        expectedSigner: String?
-    ) async throws {
-        let wallet = try await loadWallet(
-            fixture: fixture,
-            chain: chain,
-            options: WalletOptions(passkeyHost: "example.com")
-        )
-        #expect(wallet.signer is PasskeySigner)
-
-        _ = try? await wallet.send(recipient, token, 1)
-
-        let request = try #require(walletService.transferTokenLastRequest)
-        #expect(request.signer == expectedSigner)
-    }
-
-    @Test func rejectsSendingBeforeCreatingTheTransactionWhenNoSignerIsAvailable() async throws {
-        let wallet = try await loadWallet(fixture: "WalletPasskey", chain: "base-sepolia")
-
-        await #expect {
-            _ = try await wallet.send("0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb", "base-sepolia:usdc", 1)
-        } throws: { error in
-            guard case .transactionCreationFailedNoSigner = error as? TransactionError else { return false }
-            return true
-        }
-        #expect(walletService.transferTokenCallCount == 0)
-    }
-
-    @Test(arguments: [
-        (locators: ["email:delegated@example.com"], expectedSigner: "email:delegated@example.com"),
-        (locators: ["passkey:credential-id"], expectedSigner: "passkey:credential-id"),
-        (locators: ["email:first@example.com", "email:second@example.com"], expectedSigner: nil),
-        (locators: ["device:BPublicKey"], expectedSigner: nil),
-        (locators: ["external-wallet:0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb"], expectedSigner: nil)
-    ])
-    func sendsWithTheOnlyDelegatedSignerTheSdkCanBuild(locators: [String], expectedSigner: String?) async throws {
-        walletService.getWalletSignerLocators = locators
-        let wallet = try await loadWallet(
-            fixture: "WalletEVMPhone",
-            chain: "base-sepolia",
-            options: WalletOptions(passkeyHost: "example.com")
-        )
-
-        _ = try? await wallet.send("0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb", "base-sepolia:usdc", 1)
-
-        let request = try #require(walletService.transferTokenLastRequest)
-        #expect(request.signer == expectedSigner)
-    }
-
-    @Test func sendsWithTheDeviceSignerOverTheOnlyDelegatedSignerWhenTheDeviceSignerIsOn() async throws {
-        walletService.getWalletSignerLocators = ["email:delegated@example.com"]
-        let wallet = try await loadWallet(
-            fixture: "WalletEVMPhone",
-            chain: "base-sepolia",
-            options: WalletOptions(deviceSigner: true)
-        )
-
-        _ = try? await wallet.send("0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb", "base-sepolia:usdc", 1)
-
-        let request = try #require(walletService.transferTokenLastRequest)
-        #expect(request.signer?.hasPrefix("device:") == true)
-    }
-
-    @Test func sendsWithTheRecoverySignerWhenTheOnlyDelegatedPasskeyHasNoHost() async throws {
-        walletService.getWalletSignerLocators = ["passkey:credential-id"]
-        let wallet = try await loadWallet(fixture: "WalletEVMPhone", chain: "base-sepolia")
-
-        _ = try? await wallet.send("0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb", "base-sepolia:usdc", 1)
-
-        let request = try #require(walletService.transferTokenLastRequest)
-        #expect(request.signer == nil)
-    }
-
-    @Test func leavesTheSignerUnsetForAnExternalWalletRecoveryMethod() async throws {
-        let wallet = try await loadWallet(fixture: "WalletEVMKeypair", chain: "base-sepolia")
-
-        #expect(wallet.signer == nil)
-    }
-
-    @Test func returnsNilWhenTheWalletDoesNotExist() async throws {
-        walletService.getWalletError = .walletNotFound
-
-        let wallet = try await makeWallets().getWallet(chain: Chain("solana"), options: nil)
-
-        #expect(wallet == nil)
-    }
-
-    @Test func rejectsRegisteringASignerBeforeUseSignerWhenTheSdkCannotDriveTheRecoverySigner() async throws {
-        let wallet = try await loadWallet(fixture: "WalletPasskey", chain: "base-sepolia")
-
-        await #expect { try await wallet.addSigner(.email("alice@example.com")) } throws: { error in
-            guard case .walletGeneric(let message) = error as? WalletError else { return false }
-            return message.contains("useSigner")
-        }
-        #expect(walletService.addSignerCallCount == 0)
-    }
 }

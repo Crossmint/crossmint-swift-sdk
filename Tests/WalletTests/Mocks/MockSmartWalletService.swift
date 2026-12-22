@@ -13,30 +13,10 @@ extension DelegatedSignerEntry.Signer {
     func locatorValue() throws -> String {
         switch self {
         case .locator(let locator): locator.value
-        case .device(let publicKey, _): "device:\(try publicKey.uncompressedBase64())"
+        case .device(let publicKey, _): publicKey.locator.value
         case .passkey(let data): SignerLocator.passkey(credentialId: data.id).value
         case .quorum: "quorum:00000000-0000-4000-8000-000000000000"
         }
-    }
-}
-
-extension DevicePublicKey {
-    func uncompressedBase64() throws -> String {
-        func bytes(fromHex hex: String) throws -> [UInt8] {
-            let clean = hex.hasPrefix("0x") ? String(hex.dropFirst(2)) : hex
-            var out: [UInt8] = []
-            var index = clean.startIndex
-            while index < clean.endIndex {
-                guard let next = clean.index(index, offsetBy: 2, limitedBy: clean.endIndex),
-                      let byte = UInt8(clean[index..<next], radix: 16) else {
-                    throw CorruptedFixtureError(description: "Invalid hex in device public key coordinate: \(hex)")
-                }
-                out.append(byte)
-                index = next
-            }
-            return out
-        }
-        return try Data([0x04] + bytes(fromHex: x) + bytes(fromHex: y)).base64EncodedString()
     }
 }
 

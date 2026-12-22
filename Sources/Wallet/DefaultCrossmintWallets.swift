@@ -201,16 +201,6 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
         }
     }
 
-    private struct PendingDeviceSigner {
-        let entry: DelegatedSignerEntry
-        let publicKeyBase64: String
-        let storage: any DeviceSignerKeyStorage
-
-        func discard() async {
-            try? await storage.deletePendingKey(publicKeyBase64: publicKeyBase64)
-        }
-    }
-
     private func createWalletApiModel(
         recovery: RecoveryInput,
         signers: [SignerConfig],
@@ -232,9 +222,9 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
 
         options?.experimentalCallbacks?.onWalletCreationStart()
 
-        let pendingDeviceSigner = await prepareDeviceSignerEntry(storage: deviceSignerStorage)
+        let pendingDeviceSigner = await prepareDeviceSignerEntry(storage: deviceSignerStorage, chainType: chainType)
         do {
-            let creation = try await createWalletRetryingOnceWithoutDeviceSigner(
+            let creation = try await createWalletRetryingOnRejectedDeviceSigner(
                 chainType: chainType,
                 walletType: walletType,
                 recovery: recovery,
@@ -242,11 +232,11 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
                 pendingDeviceSigner: pendingDeviceSigner
             )
 
-            if let pendingDeviceSigner, !creation.deviceSignerRejected {
+            if let deviceSigner = creation.deviceSigner {
                 await mapPendingKey(
-                    pendingDeviceSigner.publicKeyBase64,
+                    deviceSigner.key.publicKeyBase64,
                     to: creation.model.address,
-                    storage: pendingDeviceSigner.storage
+                    storage: deviceSigner.storage
                 )
             }
 
@@ -258,7 +248,7 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
                 "delegatedSigners": delegatedSignerLocators
             ])
 
-            return creation
+            return (creation.model, deviceSignerRejected: pendingDeviceSigner != nil && creation.deviceSigner == nil)
         } catch {
             await pendingDeviceSigner?.discard()
             Logger.smartWallet.error(LogEvents.walletCreateError, attributes: [
@@ -291,39 +281,13 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
         return entries
     }
 
-    private func prepareDeviceSignerEntry(
-        storage: (any DeviceSignerKeyStorage)?
-    ) async -> PendingDeviceSigner? {
-        guard let storage else {
-            Logger.smartWallet.debug(LogEvents.walletCreateDeviceSignerSkipped)
-            return nil
-        }
-        do {
-            let publicKeyBase64 = try await storage.generateKey(address: nil)
-            guard let publicKey = DevicePublicKey(publicKeyBase64: publicKeyBase64) else {
-                throw WalletError.walletCreationFailed("Invalid device signer public key")
-            }
-            let entry = DelegatedSignerEntry(signer: .device(publicKey: publicKey, name: await storage.deviceName))
-            Logger.smartWallet.debug(LogEvents.walletCreateDeviceSignerPrepared, attributes: [
-                "publicKeyBase64Prefix": String(publicKeyBase64.prefix(16))
-            ])
-            return PendingDeviceSigner(entry: entry, publicKeyBase64: publicKeyBase64, storage: storage)
-        } catch {
-            // The device signer is best-effort at creation; the wallet is created without one.
-            Logger.smartWallet.warning(LogEvents.walletAddDelegatedSignerError, attributes: [
-                "error": "\(error)"
-            ])
-            return nil
-        }
-    }
-
-    private func createWalletRetryingOnceWithoutDeviceSigner(
+    private func createWalletRetryingOnRejectedDeviceSigner(
         chainType: ChainType,
         walletType: WalletType,
         recovery: RecoveryInput,
         requestedSigners: [DelegatedSignerEntry],
         pendingDeviceSigner: PendingDeviceSigner?
-    ) async throws(WalletError) -> (model: WalletApiModel, deviceSignerRejected: Bool) {
+    ) async throws(WalletError) -> (model: WalletApiModel, deviceSigner: PendingDeviceSigner?) {
         do {
             let model = try await requestWalletCreation(
                 chainType: chainType,
@@ -331,7 +295,7 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
                 recovery: recovery,
                 delegatedSigners: requestedSigners + [pendingDeviceSigner?.entry].compactMap { $0 }
             )
-            return (model, deviceSignerRejected: false)
+            return (model, pendingDeviceSigner)
         } catch WalletError.deviceSignerNotSupported where pendingDeviceSigner != nil {
             await pendingDeviceSigner?.discard()
             Logger.smartWallet.info(LogEvents.walletCreateDeviceSignerUnsupportedRetry, attributes: [
@@ -343,7 +307,28 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
                 recovery: recovery,
                 delegatedSigners: requestedSigners
             )
-            return (model, deviceSignerRejected: true)
+            return (model, nil)
+        } catch {
+            guard case .deviceSignerKeyTypeNotSupported = error,
+                  let pendingDeviceSigner, pendingDeviceSigner.key.algorithm != .p256 else { throw error }
+            await pendingDeviceSigner.discard()
+            Logger.smartWallet.info(LogEvents.walletCreateDeviceSignerKeyTypeFallback, attributes: [
+                "chainType": chainType.rawValue,
+                "reason": error.code
+            ])
+            guard let p256Signer = await p256DeviceSigner(storage: pendingDeviceSigner.storage) else { throw error }
+            do {
+                let model = try await requestWalletCreation(
+                    chainType: chainType,
+                    walletType: walletType,
+                    recovery: recovery,
+                    delegatedSigners: requestedSigners + [p256Signer.entry]
+                )
+                return (model, p256Signer)
+            } catch {
+                await p256Signer.discard()
+                throw error
+            }
         }
     }
 
@@ -381,15 +366,14 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
     ) async {
         let existingPublicKeyBase64 = await storage.getKey(address: walletApiModel.address)
         guard !isDeviceSignerRegistered(existingPublicKeyBase64, in: walletApiModel) else { return }
-        guard let deviceSignerPendingAssignment = findMatchingDeviceSignerKey(
-            in: walletApiModel,
-            storage: storage
-        ), await isApproved(deviceKey: deviceSignerPendingAssignment, on: chain) else { return }
+        let signerLocators = (walletApiModel.config.signers ?? []).map(\.locator)
+        guard let heldKey = storage.heldKey(listedIn: signerLocators),
+              await isApproved(heldKey.locator, on: chain) else { return }
 
         do {
             try await storage.mapAddressToKey(
                 address: walletApiModel.address,
-                publicKeyBase64: deviceSignerPendingAssignment
+                publicKeyBase64: heldKey.publicKeyBase64
             )
             Logger.smartWallet.info(LogEvents.walletAddDelegatedSignerSuccess, attributes: [
                 "address": walletApiModel.address
@@ -401,29 +385,10 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
         }
     }
 
-    private func isApproved(deviceKey publicKeyBase64: String, on chain: Chain) async -> Bool {
-        let locator = SignerLocator.device(publicKey: publicKeyBase64).value
-        guard let registration = try? await smartWalletService.getSigner(locator, chainType: chain.chainType)
+    private func isApproved(_ locator: SignerLocator, on chain: Chain) async -> Bool {
+        guard let registration = try? await smartWalletService.getSigner(locator.value, chainType: chain.chainType)
         else { return false }
         return registration.registrationStatus(chainType: chain.chainType, chainName: chain.name) == .active
-    }
-
-    /// Searches the wallet's delegated signers for a pending device key stored on this device.
-    ///
-    /// Returns the base64-encoded 65-byte uncompressed public key of the first matching key,
-    /// or `nil` if none are found.
-    private func findMatchingDeviceSignerKey(
-        in wallet: WalletApiModel,
-        storage: any DeviceSignerKeyStorage
-    ) -> String? {
-        guard let signers = wallet.config.signers else { return nil }
-        for entry in signers {
-            guard case .device(let publicKey) = entry.locator else { continue }
-            if storage.hasKey(publicKeyBase64: publicKey) {
-                return publicKey
-            }
-        }
-        return nil
     }
 
     private func deviceSignerStorage(for options: WalletOptions?) -> (any DeviceSignerKeyStorage)? {
@@ -432,10 +397,10 @@ Review if the .crossmintNonCustodialSigner() modifier is used as expected.
     }
 
     private func isDeviceSignerRegistered(_ publicKeyBase64: String?, in wallet: WalletApiModel) -> Bool {
-        guard let keyBase64 = publicKeyBase64, DevicePublicKey(publicKeyBase64: keyBase64) != nil else {
+        guard let keyBase64 = publicKeyBase64, let publicKey = DevicePublicKey(publicKeyBase64: keyBase64) else {
             return false
         }
-        return wallet.config.signers?.contains(where: { $0.locator == .device(publicKey: keyBase64) }) ?? false
+        return wallet.config.signers?.contains(where: { $0.locator == publicKey.locator }) ?? false
     }
 
 }
@@ -495,5 +460,84 @@ extension DefaultCrossmintWallets {
         }
         wallet.configuredDeviceSignerKeyStorage = deviceSignerKeyStorage
         return wallet
+    }
+}
+
+extension DefaultCrossmintWallets {
+    private struct PendingDeviceSigner {
+        let entry: DelegatedSignerEntry
+        let key: DeviceKey
+        let storage: any DeviceSignerKeyStorage
+
+        func discard() async {
+            try? await storage.deletePendingKey(publicKeyBase64: key.publicKeyBase64)
+        }
+    }
+
+    private func prepareDeviceSignerEntry(
+        storage: (any DeviceSignerKeyStorage)?,
+        chainType: ChainType
+    ) async -> PendingDeviceSigner? {
+        guard let storage else {
+            Logger.smartWallet.debug(LogEvents.walletCreateDeviceSignerSkipped)
+            return nil
+        }
+        do {
+            let key = try await generateNewWalletKey(in: storage, chainType: chainType)
+            return try await pendingDeviceSigner(for: key, storage: storage)
+        } catch {
+            // The device signer is best-effort at creation; the wallet is created without one.
+            Logger.smartWallet.warning(LogEvents.walletAddDelegatedSignerError, attributes: [
+                "error": "\(error)"
+            ])
+            return nil
+        }
+    }
+
+    private func pendingDeviceSigner(
+        for key: DeviceKey,
+        storage: any DeviceSignerKeyStorage
+    ) async throws(WalletError) -> PendingDeviceSigner {
+        guard let publicKey = DevicePublicKey(publicKeyBase64: key.publicKeyBase64) else {
+            throw WalletError.walletCreationFailed("Invalid device signer public key")
+        }
+        let entry = DelegatedSignerEntry(signer: .device(publicKey: publicKey, name: await storage.deviceName))
+        Logger.smartWallet.info(LogEvents.walletCreateDeviceSignerPrepared, attributes: [
+            "keyType": key.algorithm.rawValue,
+            "publicKeyBase64Prefix": String(key.publicKeyBase64.prefix(16))
+        ])
+        return PendingDeviceSigner(entry: entry, key: key, storage: storage)
+    }
+
+    private func generateNewWalletKey(
+        in storage: any DeviceSignerKeyStorage,
+        chainType: ChainType
+    ) async throws(DeviceSignerError) -> DeviceKey {
+        guard chainType == .stellar else { return try await generateP256Key(in: storage) }
+        do {
+            return try await storage.generateKey(address: nil, allowing: [.mlDSA87])
+        } catch {
+            Logger.smartWallet.info(LogEvents.walletCreateDeviceSignerKeyTypeFallback, attributes: [
+                "chainType": chainType.rawValue,
+                "reason": error.code
+            ])
+            return try await generateP256Key(in: storage)
+        }
+    }
+
+    private func generateP256Key(in storage: any DeviceSignerKeyStorage) async throws(DeviceSignerError) -> DeviceKey {
+        DeviceKey(publicKeyBase64: try await storage.generateKey(address: nil), algorithm: .p256)
+    }
+
+    private func p256DeviceSigner(storage: any DeviceSignerKeyStorage) async -> PendingDeviceSigner? {
+        do {
+            let key = try await generateP256Key(in: storage)
+            return try await pendingDeviceSigner(for: key, storage: storage)
+        } catch {
+            Logger.smartWallet.warning(LogEvents.walletAddDelegatedSignerError, attributes: [
+                "error": "\(error)"
+            ])
+            return nil
+        }
     }
 }

@@ -202,6 +202,11 @@ package struct DeviceSignerKeychainStorage {
         }
     }
 
+    func publicKeys(reconstructPublicKey: (KeychainItem) -> String?) -> [String] {
+        (allTags(prefix: Self.pendingKeyPrefix) + allTags(prefix: Self.walletKeyPrefix))
+            .compactMap { publicKey(tag: $0, reconstructPublicKey: reconstructPublicKey) }
+    }
+
     func publicKey(tag: String, reconstructPublicKey: (KeychainItem) -> String?) -> String? {
         guard let record = record(tag: tag) else { return nil }
         if let biometrics = record.biometrics {
