@@ -7,6 +7,7 @@
 
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 enum MLDSALevel {
@@ -26,7 +27,8 @@ enum MLDSALevel {
 enum SecureEnclaveMLDSA {
     static func generate(
         _ level: MLDSALevel,
-        accessControl: SecAccessControl
+        accessControl: SecAccessControl,
+        signsProbe: Bool
     ) throws(DeviceSignerError) -> (publicKey: Data, dataRepresentation: Data) {
         let probe = Data(repeating: 0x5a, count: 32)
         let key: (publicKey: Data, dataRepresentation: Data)
@@ -35,13 +37,13 @@ enum SecureEnclaveMLDSA {
             switch level {
             case .mlDSA65:
                 let privateKey = try SecureEnclave.MLDSA65.PrivateKey(accessControl: accessControl)
-                let signature = try privateKey.signature(for: probe)
-                verified = privateKey.publicKey.isValidSignature(signature, for: probe)
+                verified = try !signsProbe
+                    || privateKey.publicKey.isValidSignature(privateKey.signature(for: probe), for: probe)
                 key = (privateKey.publicKey.rawRepresentation, privateKey.dataRepresentation)
             case .mlDSA87:
                 let privateKey = try SecureEnclave.MLDSA87.PrivateKey(accessControl: accessControl)
-                let signature = try privateKey.signature(for: probe)
-                verified = privateKey.publicKey.isValidSignature(signature, for: probe)
+                verified = try !signsProbe
+                    || privateKey.publicKey.isValidSignature(privateKey.signature(for: probe), for: probe)
                 key = (privateKey.publicKey.rawRepresentation, privateKey.dataRepresentation)
             }
         } catch {
@@ -63,16 +65,23 @@ enum SecureEnclaveMLDSA {
     static func sign(
         _ message: Data,
         with dataRepresentation: Data,
-        level: MLDSALevel
+        level: MLDSALevel,
+        context: LAContext?
     ) throws(DeviceSignerError) -> Data {
         let signature: () throws -> Data
         do {
             switch level {
             case .mlDSA65:
-                let key = try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: dataRepresentation)
+                let key = try SecureEnclave.MLDSA65.PrivateKey(
+                    dataRepresentation: dataRepresentation,
+                    authenticationContext: context
+                )
                 signature = { try key.signature(for: message) }
             case .mlDSA87:
-                let key = try SecureEnclave.MLDSA87.PrivateKey(dataRepresentation: dataRepresentation)
+                let key = try SecureEnclave.MLDSA87.PrivateKey(
+                    dataRepresentation: dataRepresentation,
+                    authenticationContext: context
+                )
                 signature = { try key.signature(for: message) }
             }
         } catch {

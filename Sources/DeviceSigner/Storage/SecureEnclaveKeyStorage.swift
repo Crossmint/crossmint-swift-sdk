@@ -24,19 +24,16 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     private let keychain: DeviceSignerKeychainStorage
     private let biometricPolicy: BiometricPolicy
 
-    /// Creates a Secure Enclave key storage.
-    public convenience init() {
-        self.init(biometricPolicy: .none)
+    /// Creates a Secure Enclave key storage whose new keys use `biometricPolicy`.
+    ///
+    /// The policy applies only to the keys that this storage creates. Each key keeps its own policy.
+    public convenience init(biometricPolicy: BiometricPolicy = .none) {
+        self.init(biometricPolicy: biometricPolicy, keychain: DeviceSignerKeychainStorage())
     }
 
-    init(biometricPolicy: BiometricPolicy) {
+    package init(biometricPolicy: BiometricPolicy, keychain: DeviceSignerKeychainStorage) {
         self.biometricPolicy = biometricPolicy
-        self.keychain = DeviceSignerKeychainStorage()
-    }
-
-    package init(store: any KeychainItemStore) {
-        self.biometricPolicy = .none
-        self.keychain = DeviceSignerKeychainStorage(store: store)
+        self.keychain = keychain
     }
 
     public func isAvailable() -> Bool {
@@ -48,15 +45,44 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func generateKey(address: String?) async throws(DeviceSignerError) -> String {
+        let protection = try keychain.protection(for: biometricPolicy)
         guard isAvailable() else {
             throw DeviceSignerError.keyGenerationFailed
         }
+        return try generateP256Key(address: address, protection: protection)
+    }
 
-        let accessControl = makeAccessControl()
-        guard let access = accessControl else {
+    public func generateKey(
+        address: String?,
+        allowing algorithms: [DeviceKeyAlgorithm]
+    ) async throws(DeviceSignerError) -> DeviceKey {
+        let protection = try keychain.protection(for: biometricPolicy)
+        guard isAvailable() else {
             throw DeviceSignerError.keyGenerationFailed
         }
+        for algorithm in algorithms {
+            switch algorithm {
+            case .mlDSA65, .mlDSA87:
+                if #available(iOS 26, *), let level = MLDSALevel(algorithm),
+                   let publicKeyBase64 = try? generateMLDSAKey(
+                    level,
+                    algorithm: algorithm,
+                    address: address,
+                    protection: protection
+                   ) {
+                    return DeviceKey(publicKeyBase64: publicKeyBase64, algorithm: algorithm)
+                }
+            case .p256:
+                if let publicKeyBase64 = try? generateP256Key(address: address, protection: protection) {
+                    return DeviceKey(publicKeyBase64: publicKeyBase64, algorithm: .p256)
+                }
+            }
+        }
+        throw DeviceSignerError.keyGenerationFailed
+    }
 
+    private func generateP256Key(address: String?, protection: KeyProtection) throws(DeviceSignerError) -> String {
+        let access = try makeAccessControl(for: protection)
         let key: SecureEnclave.P256.Signing.PrivateKey
         do {
             key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
@@ -65,51 +91,35 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         }
 
         let publicKeyBase64 = uncompressedPublicKey(from: key.publicKey.rawRepresentation)
-
-        let tag: String
-        if let address {
-            tag = "\(walletKeyPrefix)\(address)"
-        } else {
-            tag = DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64)
-        }
-
-        try keychain.save(key.dataRepresentation, tag: tag)
-
+        try keychain.save(
+            key.dataRepresentation,
+            tag: tag(address: address, publicKeyBase64: publicKeyBase64),
+            record: protection.record(algorithm: .p256, publicKey: publicKeyBase64)
+        )
         return publicKeyBase64
-    }
-
-    public func generateKey(
-        address: String?,
-        allowing algorithms: [DeviceKeyAlgorithm]
-    ) async throws(DeviceSignerError) -> DeviceKey {
-        for algorithm in algorithms {
-            switch algorithm {
-            case .mlDSA65, .mlDSA87:
-                if #available(iOS 26, *), isAvailable(), let level = MLDSALevel(algorithm),
-                   let publicKeyBase64 = try? generateMLDSAKey(level, algorithm: algorithm, address: address) {
-                    return DeviceKey(publicKeyBase64: publicKeyBase64, algorithm: algorithm)
-                }
-            case .p256:
-                if let publicKeyBase64 = try? await generateKey(address: address) {
-                    return DeviceKey(publicKeyBase64: publicKeyBase64, algorithm: .p256)
-                }
-            }
-        }
-        throw DeviceSignerError.keyGenerationFailed
     }
 
     @available(iOS 26, *)
     private func generateMLDSAKey(
         _ level: MLDSALevel,
         algorithm: DeviceKeyAlgorithm,
-        address: String?
+        address: String?,
+        protection: KeyProtection
     ) throws(DeviceSignerError) -> String {
-        guard let access = makeAccessControl() else { throw DeviceSignerError.keyGenerationFailed }
-        let key = try SecureEnclaveMLDSA.generate(level, accessControl: access)
+        if protection.requiresBiometrics {
+            _ = try SecureEnclaveMLDSA.generate(level, accessControl: makeAccessControl(for: .none), signsProbe: true)
+        }
+        let key = try SecureEnclaveMLDSA.generate(
+            level,
+            accessControl: makeAccessControl(for: protection),
+            signsProbe: !protection.requiresBiometrics
+        )
         let publicKeyBase64 = key.publicKey.base64EncodedString()
-        let tag = address.map { "\(walletKeyPrefix)\($0)" }
-            ?? DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64)
-        try keychain.save(key.dataRepresentation, tag: tag, record: DeviceKeyRecord(algorithm: algorithm))
+        try keychain.save(
+            key.dataRepresentation,
+            tag: tag(address: address, publicKeyBase64: publicKeyBase64),
+            record: protection.record(algorithm: algorithm, publicKey: publicKeyBase64)
+        )
         return publicKeyBase64
     }
 
@@ -128,63 +138,83 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         address: String,
         message: String
     ) async throws(DeviceSignerError) -> (r: String, s: String) {
-        guard let item = keychain.load(tag: "\(walletKeyPrefix)\(address)") else {
+        let tag = "\(walletKeyPrefix)\(address)"
+        guard let record = keychain.record(tag: tag) else {
             throw DeviceSignerError.keyNotFound
         }
-        guard item.algorithm == .p256 else {
+        guard record.algorithm == .p256 else {
             throw DeviceSignerError.signingFailed(
                 operation: "Secure Enclave key reconstruction",
                 underlyingError: CryptoKitError.incorrectKeySize
             )
         }
-        let raw = try p256Signature(for: message, keyData: item.data)
+        let raw = try await p256Signature(for: message, tag: tag, record: record)
         let rHex = "0x" + hexString(from: raw.prefix(32))
         let sHex = "0x" + hexString(from: raw.suffix(32))
         return (r: rHex, s: sHex)
     }
 
     public func sign(message: String, address: String) async throws(DeviceSignerError) -> DeviceKeySignature {
-        guard let item = keychain.load(tag: "\(walletKeyPrefix)\(address)") else {
+        let tag = "\(walletKeyPrefix)\(address)"
+        guard let record = keychain.record(tag: tag) else {
             throw DeviceSignerError.keyNotFound
         }
-        switch item.algorithm {
+        switch record.algorithm {
         case .p256:
-            let raw = try p256Signature(for: message, keyData: item.data)
+            let raw = try await p256Signature(for: message, tag: tag, record: record)
             return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: .p256)
         case .mlDSA65, .mlDSA87:
-            guard #available(iOS 26, *), let level = MLDSALevel(item.algorithm) else {
+            guard #available(iOS 26, *), let level = MLDSALevel(record.algorithm) else {
                 throw DeviceSignerError.keyNotFound
             }
             guard let messageData = Data(base64Encoded: message) else {
                 throw DeviceSignerError.invalidMessage
             }
-            let raw = try SecureEnclaveMLDSA.sign(messageData, with: item.data, level: level)
-            return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: item.algorithm)
+            let unlocked = try await keychain.unlock(tag: tag, record: record)
+            do {
+                let raw = try SecureEnclaveMLDSA.sign(
+                    messageData,
+                    with: unlocked.data,
+                    level: level,
+                    context: unlocked.context
+                )
+                return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: record.algorithm)
+            } catch {
+                throw keychain.failure(error, of: unlocked)
+            }
         }
     }
 
-    private func p256Signature(for message: String, keyData: Data) throws(DeviceSignerError) -> Data {
-        let key: SecureEnclave.P256.Signing.PrivateKey
-        do {
-            key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
-        } catch {
-            throw DeviceSignerError.signingFailed(
-                operation: "Secure Enclave key reconstruction",
-                underlyingError: error
-            )
-        }
-
+    private func p256Signature(
+        for message: String,
+        tag: String,
+        record: DeviceKeyRecord
+    ) async throws(DeviceSignerError) -> Data {
         guard let messageData = Data(base64Encoded: message) else {
             throw DeviceSignerError.invalidMessage
+        }
+        let unlocked = try await keychain.unlock(tag: tag, record: record)
+
+        let key: SecureEnclave.P256.Signing.PrivateKey
+        do {
+            key = try SecureEnclave.P256.Signing.PrivateKey(
+                dataRepresentation: unlocked.data,
+                authenticationContext: unlocked.context
+            )
+        } catch {
+            throw keychain.failure(
+                .signingFailed(operation: "Secure Enclave key reconstruction", underlyingError: error),
+                of: unlocked
+            )
         }
 
         let ecdsaSignature: P256.Signing.ECDSASignature
         do {
             ecdsaSignature = try key.signature(for: messageData)
         } catch {
-            throw DeviceSignerError.signingFailed(
-                operation: "Secure Enclave signature",
-                underlyingError: error
+            throw keychain.failure(
+                .signingFailed(operation: "Secure Enclave signature", underlyingError: error),
+                of: unlocked
             )
         }
 
@@ -201,10 +231,19 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func hasKey(publicKeyBase64: String) -> Bool {
-        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64, reconstructPublicKey: publicKeyBase64(of:))
+        keychain.hasMatchingKey(
+            publicKeyBase64: publicKeyBase64,
+            pendingKeyPolicy: biometricPolicy,
+            reconstructPublicKey: publicKeyBase64(of:)
+        )
     }
 
     // MARK: - Private helper
+
+    private func tag(address: String?, publicKeyBase64: String) -> String {
+        address.map { "\(walletKeyPrefix)\($0)" }
+            ?? DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64)
+    }
 
     private func publicKeyBase64(of item: KeychainItem) -> String? {
         switch item.algorithm {
@@ -232,26 +271,25 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         }
     }
 
-    private func makeAccessControl() -> SecAccessControl? {
-        let flags: SecAccessControlCreateFlags
-        switch biometricPolicy {
-        case .none:
-            flags = [.privateKeyUsage]
-        case .always:
-            flags = [.privateKeyUsage, .biometryCurrentSet]
-        }
-        return SecAccessControlCreateWithFlags(
+    private func makeAccessControl(for protection: KeyProtection) throws(DeviceSignerError) -> SecAccessControl {
+        let flags: SecAccessControlCreateFlags = protection.requiresBiometrics
+            ? [.privateKeyUsage, .biometryCurrentSet]
+            : [.privateKeyUsage]
+        guard let accessControl = SecAccessControlCreateWithFlags(
             nil,
             kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             flags,
             nil
-        )
+        ) else {
+            throw DeviceSignerError.keyGenerationFailed
+        }
+        return accessControl
     }
 
 }
 
 extension SecureEnclaveKeyStorage: DeviceKeyListing {
     package func publicKeys() -> [String] {
-        keychain.publicKeys(reconstructPublicKey: publicKeyBase64(of:))
+        keychain.publicKeys(pendingKeyPolicy: biometricPolicy, reconstructPublicKey: publicKeyBase64(of:))
     }
 }

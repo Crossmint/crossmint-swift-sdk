@@ -20,19 +20,16 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     private let biometricPolicy: BiometricPolicy
     private let keychain: DeviceSignerKeychainStorage
 
-    /// Creates a Keychain key storage.
-    public convenience init() {
-        self.init(biometricPolicy: .none)
+    /// Creates a Keychain key storage whose new keys use `biometricPolicy`.
+    ///
+    /// The policy applies only to the keys that this storage creates. Each key keeps its own policy.
+    public convenience init(biometricPolicy: BiometricPolicy = .none) {
+        self.init(biometricPolicy: biometricPolicy, keychain: DeviceSignerKeychainStorage())
     }
 
-    init(biometricPolicy: BiometricPolicy) {
+    package init(biometricPolicy: BiometricPolicy, keychain: DeviceSignerKeychainStorage) {
         self.biometricPolicy = biometricPolicy
-        self.keychain = DeviceSignerKeychainStorage()
-    }
-
-    package init(store: any KeychainItemStore) {
-        self.biometricPolicy = .none
-        self.keychain = DeviceSignerKeychainStorage(store: store)
+        self.keychain = keychain
     }
 
     public func isAvailable() -> Bool {
@@ -40,6 +37,8 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func generateKey(address: String?) async throws(DeviceSignerError) -> String {
+        let protection = try keychain.protection(for: biometricPolicy)
+        let accessControl = try makeAccessControl(for: protection)
         let key = P256.Signing.PrivateKey()
         let publicKeyBase64 = uncompressedPublicKey(from: key.publicKey.rawRepresentation)
 
@@ -51,7 +50,12 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         }
 
         // Store the 32-byte private key scalar
-        try keychain.save(key.rawRepresentation, tag: tag, accessControl: makeAccessControl())
+        try keychain.save(
+            key.rawRepresentation,
+            tag: tag,
+            record: protection.record(algorithm: .p256, publicKey: publicKeyBase64),
+            accessControl: accessControl
+        )
 
         return publicKeyBase64
     }
@@ -72,8 +76,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         message: String
     ) async throws(DeviceSignerError) -> (r: String, s: String) {
         let tag = "\(walletKeyPrefix)\(address)"
-        guard let keyData = keychain.load(tag: tag)?.data,
-              let key = try? P256.Signing.PrivateKey(rawRepresentation: keyData) else {
+        guard let record = keychain.record(tag: tag) else {
             throw DeviceSignerError.keyNotFound
         }
 
@@ -81,13 +84,24 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
             throw DeviceSignerError.invalidMessage
         }
 
+        let unlocked = try await keychain.unlock(tag: tag, record: record)
+        let key: P256.Signing.PrivateKey
+        do {
+            key = try P256.Signing.PrivateKey(rawRepresentation: unlocked.data)
+        } catch {
+            let lost: DeviceSignerError = unlocked.biometrics == nil
+                ? .keyNotFound
+                : .signingFailed(operation: "Keychain key reconstruction", underlyingError: error)
+            throw keychain.failure(lost, of: unlocked)
+        }
+
         let ecdsaSignature: P256.Signing.ECDSASignature
         do {
             ecdsaSignature = try key.signature(for: messageData)
         } catch {
-            throw DeviceSignerError.signingFailed(
-                operation: "Keychain signature",
-                underlyingError: error
+            throw keychain.failure(
+                .signingFailed(operation: "Keychain signature", underlyingError: error),
+                of: unlocked
             )
         }
 
@@ -107,7 +121,11 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func hasKey(publicKeyBase64: String) -> Bool {
-        keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64, reconstructPublicKey: publicKeyBase64(of:))
+        keychain.hasMatchingKey(
+            publicKeyBase64: publicKeyBase64,
+            pendingKeyPolicy: biometricPolicy,
+            reconstructPublicKey: publicKeyBase64(of:)
+        )
     }
 
     // MARK: - Private helpers
@@ -117,18 +135,17 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
     }
 
-    private func makeAccessControl() -> SecAccessControl? {
-        switch biometricPolicy {
-        case .none:
-            return nil
-        case .always:
-            return SecAccessControlCreateWithFlags(
-                nil,
-                kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                .biometryCurrentSet,
-                nil
-            )
+    private func makeAccessControl(for protection: KeyProtection) throws(DeviceSignerError) -> SecAccessControl? {
+        guard protection.requiresBiometrics else { return nil }
+        guard let accessControl = SecAccessControlCreateWithFlags(
+            nil,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            .biometryCurrentSet,
+            nil
+        ) else {
+            throw DeviceSignerError.keyGenerationFailed
         }
+        return accessControl
     }
 
 }
