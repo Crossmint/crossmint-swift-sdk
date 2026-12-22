@@ -173,10 +173,12 @@ struct WalletDeviceSignerRecoveryTests {
         await #expect(throws: SignerError.self) {
             try await wallet.makeSignRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
         }
+        storage.nextP256KeySeed = 1
         try await wallet.recover()
 
         #expect(await wallet.needsRecovery() == false)
-        #expect(walletService.addSignerCallCount == 2)
+        let replacement = try #require(await wallet.localDeviceSigner())
+        #expect(replacement != locator)
     }
 
     @Test func reportsADismissedPromptAsACancelledTransaction() async throws {
@@ -185,11 +187,15 @@ struct WalletDeviceSignerRecoveryTests {
         let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
         try await wallet.recover()
         try await wallet.useSigner(.device)
-        let locator = try #require(await wallet.localDeviceSigner())
         storage.signMessageError = .biometricCancelled
+        let transaction: SolanaTransactionApiModel = try GetFromFile.getModelFrom(
+            fileName: "SolanaTransactionAwaitingDeviceApproval",
+            bundle: Bundle.module
+        )
+        walletService.fetchTransactionResult = transaction
 
         await #expect {
-            try await wallet.signRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
+            try await wallet.approve(transactionId: transaction.id)
         } throws: { error in
             guard case .userCancelled = error as? TransactionError else { return false }
             return true

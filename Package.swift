@@ -179,6 +179,7 @@ let package = Package(
                 .process("Resources/Transaction/StellarTransactionQuorumApproved.json"),
                 .process("Resources/Transaction/StellarTransactionAwaitingOneOfTwoMembers.json"),
                 .process("Resources/Transaction/SolanaSignerRegistrationAwaitingApproval.json"),
+                .process("Resources/Transaction/SolanaTransactionAwaitingDeviceApproval.json"),
                 .process("Resources/Transaction/ListTransactionsResponse.json"),
                 .process("Resources/Transaction/ListSolanaTransactionsResponse.json"),
                 .process("Resources/Transaction/ListTransactionsResponseWithBadRow.json"),
