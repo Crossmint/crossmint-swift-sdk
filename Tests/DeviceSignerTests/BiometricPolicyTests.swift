@@ -21,6 +21,28 @@ struct BiometricPolicyTests {
         .inMemory(store, biometricPolicy: policy, authenticator: authenticator)
     }
 
+    private func storageWithKey(_ policy: BiometricPolicy) async throws(DeviceSignerError) -> KeychainKeyStorage {
+        let storage = storage(policy)
+        _ = try await storage.generateKey(address: address)
+        return storage
+    }
+
+    private func sign(_ storage: KeychainKeyStorage) async throws(DeviceSignerError) -> (r: String, s: String) {
+        try await storage.signMessage(address: address, message: message)
+    }
+
+    private func verifies(_ signature: (r: String, s: String), _ publicKey: String) -> Bool {
+        P256SignatureCheck.verifies(r: signature.r, s: signature.s, publicKeyBase64: publicKey, messageBase64: message)
+    }
+
+    private func saveEnclaveKey(tag: String) throws {
+        let record = DeviceKeyRecord(
+            algorithm: .p256,
+            biometrics: .init(publicKey: "BAAA", sessionDuration: nil, enrollment: authenticator.enrolled)
+        )
+        try store.save(KeychainItem(data: Data("enclave-key".utf8), record: record), tag: tag, accessControl: nil)
+    }
+
     private func changeEnrollment() {
         authenticator.enrolled = Data("enrollment-2".utf8)
         store.invalidateProtectedItems()
@@ -39,15 +61,12 @@ struct BiometricPolicyTests {
     ) async throws {
         let publicKey = try await storage(createdWith).generateKey(address: address)
 
-        let first = try await storage(signedWith).signMessage(address: address, message: message)
-        let second = try await storage(signedWith).signMessage(address: address, message: message)
+        let first = try await sign(storage(signedWith))
+        let second = try await sign(storage(signedWith))
 
         #expect(authenticator.prompts == prompts)
-        for signature in [first, second] {
-            #expect(P256SignatureCheck.verifies(
-                r: signature.r, s: signature.s, publicKeyBase64: publicKey, messageBase64: message
-            ))
-        }
+        #expect(verifies(first, publicKey))
+        #expect(verifies(second, publicKey))
     }
 
     @Test func findsAProtectedKeyWithoutAPrompt() async throws {
@@ -80,13 +99,11 @@ struct BiometricPolicyTests {
         let publicKey = try await storage.generateKey(address: nil)
         try await storage.mapAddressToKey(address: address, publicKeyBase64: publicKey)
 
-        _ = try await storage.signMessage(address: address, message: message)
+        _ = try await sign(storage)
         changeEnrollment()
 
         #expect(authenticator.prompts == 1)
-        await #expect(throws: DeviceSignerError.biometricKeyInvalidated) {
-            try await storage.signMessage(address: address, message: message)
-        }
+        await #expect(throws: DeviceSignerError.biometricKeyInvalidated) { try await sign(storage) }
     }
 
     @Test(arguments: [DeviceSignerError.biometricUnavailable, .biometricNotEnrolled])
@@ -108,13 +125,10 @@ struct BiometricPolicyTests {
     }
 
     @Test func reportsAKeyInvalidatedByAnEnrollmentChange() async throws {
-        let storage = storage(.always)
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.always)
         changeEnrollment()
 
-        await #expect(throws: DeviceSignerError.biometricKeyInvalidated) {
-            try await storage.signMessage(address: address, message: message)
-        }
+        await #expect(throws: DeviceSignerError.biometricKeyInvalidated) { try await sign(storage) }
     }
 
     @Test func keepsSigningWhenOnlyTheRecordedEnrollmentChanges() async throws {
@@ -122,63 +136,48 @@ struct BiometricPolicyTests {
         let publicKey = try await storage.generateKey(address: address)
         authenticator.enrolled = Data("enrollment-after-an-update".utf8)
 
-        let signature = try await storage.signMessage(address: address, message: message)
+        let signature = try await sign(storage)
 
-        #expect(P256SignatureCheck.verifies(
-            r: signature.r, s: signature.s, publicKeyBase64: publicKey, messageBase64: message
-        ))
+        #expect(verifies(signature, publicKey))
     }
 
     @Test func reportsAKeyInvalidatedWhenEveryEnrollmentIsRemoved() async throws {
-        let storage = storage(.always)
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.always)
         authenticator.authenticationError = .biometricNotEnrolled
 
-        await #expect(throws: DeviceSignerError.biometricKeyInvalidated) {
-            try await storage.signMessage(address: address, message: message)
-        }
+        await #expect(throws: DeviceSignerError.biometricKeyInvalidated) { try await sign(storage) }
     }
 
     @Test func reportsMissingEnrollmentForAKeyThatRecordedNone() async throws {
         authenticator.enrolled = nil
-        let storage = storage(.always)
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.always)
         authenticator.authenticationError = .biometricNotEnrolled
 
-        await #expect(throws: DeviceSignerError.biometricNotEnrolled) {
-            try await storage.signMessage(address: address, message: message)
-        }
+        await #expect(throws: DeviceSignerError.biometricNotEnrolled) { try await sign(storage) }
     }
 
     @Test func reportsAMissingKeyWhenTheKeyRecordedNoEnrollment() async throws {
         authenticator.enrolled = nil
-        let storage = storage(.always)
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.always)
         changeEnrollment()
 
-        await #expect(throws: DeviceSignerError.keyNotFound) {
-            try await storage.signMessage(address: address, message: message)
-        }
+        await #expect(throws: DeviceSignerError.keyNotFound) { try await sign(storage) }
     }
 
     @Test func reportsAFailedSignatureForAProtectedKeyThatCannotBeRebuilt() async throws {
-        let storage = storage(.always)
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.always)
         store.corrupt(tag: InMemoryKeychainItemStore.walletTag(address: address))
 
-        await #expect {
-            try await storage.signMessage(address: address, message: message)
-        } throws: { error in
+        await #expect { try await sign(storage) } throws: { error in
             guard case .signingFailed = error as? DeviceSignerError else { return false }
             return true
         }
     }
 
     @Test func doesNotSignWithAKeyReplacedWhileThePromptIsUp() async throws {
-        let storage = storage(.always)
-        _ = try await storage.generateKey(address: address)
+        let storage = try await storageWithKey(.always)
         authenticator.holdPrompts()
-        let signing = Task { try await storage.signMessage(address: address, message: message) }
+        let signing = Task { try await sign(storage) }
         await authenticator.promptShown()
 
         try await storage.deleteKey(address: address)
@@ -188,21 +187,14 @@ struct BiometricPolicyTests {
         await #expect(throws: DeviceSignerError.keyNotFound) {
             try await signing.value
         }
-        let signature = try await storage.signMessage(address: address, message: message)
-        #expect(P256SignatureCheck.verifies(
-            r: signature.r, s: signature.s, publicKeyBase64: replacement, messageBase64: message
-        ))
+        let signature = try await sign(storage)
+        #expect(verifies(signature, replacement))
     }
 
     #if targetEnvironment(simulator)
     @Test func findsAProtectedSecureEnclaveKeyWithoutUsingIt() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: .always, authenticator: authenticator)
-        let record = DeviceKeyRecord(
-            algorithm: .p256,
-            biometrics: .init(publicKey: "BAAA", sessionDuration: nil, enrollment: authenticator.enrolled)
-        )
-        let walletTag = InMemoryKeychainItemStore.walletTag(address: address)
-        try store.save(KeychainItem(data: Data("enclave-key".utf8), record: record), tag: walletTag, accessControl: nil)
+        try saveEnclaveKey(tag: InMemoryKeychainItemStore.walletTag(address: address))
 
         #expect(await storage.getKey(address: address) == "BAAA")
         #expect(storage.hasKey(publicKeyBase64: "BAAA"))
@@ -214,16 +206,7 @@ struct BiometricPolicyTests {
         listedWith: BiometricPolicy,
         listed: Bool
     ) throws {
-        let record = DeviceKeyRecord(
-            algorithm: .p256,
-            biometrics: .init(publicKey: "BAAA", sessionDuration: nil, enrollment: authenticator.enrolled)
-        )
-        let pendingTag = InMemoryKeychainItemStore.pendingTag(publicKeyBase64: "BAAA")
-        try store.save(
-            KeychainItem(data: Data("enclave-key".utf8), record: record),
-            tag: pendingTag,
-            accessControl: nil
-        )
+        try saveEnclaveKey(tag: InMemoryKeychainItemStore.pendingTag(publicKeyBase64: "BAAA"))
         let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: listedWith, authenticator: authenticator)
 
         #expect(storage.publicKeys() == (listed ? ["BAAA"] : []))
