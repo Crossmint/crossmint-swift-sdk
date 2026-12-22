@@ -155,15 +155,41 @@ struct DeviceSignerKeychainStorageTests {
         #expect(matches)
     }
 
-    @Test("publicKeys lists pending keys and keys mapped to an address")
-    func publicKeysListsPendingAndMappedKeys() throws {
-        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
-        try keychain.save(Data("pending".utf8), tag: pendingTag("PENDING"))
-        try keychain.save(Data("mapped".utf8), tag: walletTag("0xabc"))
+    @Test(
+        "publicKeys lists a pending key only under the policy it was created with, and every mapped key",
+        arguments: [
+            (BiometricPolicy.none, BiometricPolicy.none, true),
+            (.always, .always, true),
+            (.none, .always, false),
+            (.always, .none, false)
+        ]
+    )
+    func publicKeysListAPendingKeyOnlyUnderItsPolicy(
+        createdWith: BiometricPolicy,
+        listedWith: BiometricPolicy,
+        listsPendingKey: Bool
+    ) throws {
+        let keychain = DeviceSignerKeychainStorage(
+            store: InMemoryKeychainItemStore(),
+            authenticator: FakeBiometricAuthenticator()
+        )
+        let protection = try keychain.protection(for: createdWith)
+        try keychain.save(
+            Data("pending".utf8),
+            tag: pendingTag("PENDING"),
+            record: protection.record(algorithm: .p256, publicKey: "PENDING")
+        )
+        try keychain.save(
+            Data("mapped".utf8),
+            tag: walletTag("0xabc"),
+            record: protection.record(algorithm: .p256, publicKey: "MAPPED")
+        )
 
-        let publicKeys = keychain.publicKeys { String(data: $0.data, encoding: .utf8)?.uppercased() }
+        let publicKeys = keychain.publicKeys(pendingKeyPolicy: listedWith) {
+            String(data: $0.data, encoding: .utf8)?.uppercased()
+        }
 
-        #expect(Set(publicKeys) == ["PENDING", "MAPPED"])
+        #expect(Set(publicKeys) == (listsPendingKey ? ["PENDING", "MAPPED"] : ["MAPPED"]))
     }
 
     @Test("hasMatchingKey is false when no key material is present")

@@ -209,8 +209,14 @@ package struct DeviceSignerKeychainStorage {
         }
     }
 
-    func publicKeys(reconstructPublicKey: (KeychainItem) -> String?) -> [String] {
-        (allTags(prefix: Self.pendingKeyPrefix) + allTags(prefix: Self.walletKeyPrefix))
+    func publicKeys(
+        pendingKeyPolicy: BiometricPolicy,
+        reconstructPublicKey: (KeychainItem) -> String?
+    ) -> [String] {
+        let pendingTags = allTags(prefix: Self.pendingKeyPrefix).filter {
+            pendingKey(at: $0, wasCreatedUnder: pendingKeyPolicy)
+        }
+        return (pendingTags + allTags(prefix: Self.walletKeyPrefix))
             .compactMap { publicKey(tag: $0, reconstructPublicKey: reconstructPublicKey) }
     }
 
@@ -227,9 +233,15 @@ package struct DeviceSignerKeychainStorage {
         pendingKeyPolicy: BiometricPolicy,
         reconstructPublicKey: (KeychainItem) -> String?
     ) -> Bool {
-        if record(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64))?.policy == pendingKeyPolicy { return true }
+        if pendingKey(at: Self.pendingTag(publicKeyBase64: publicKeyBase64), wasCreatedUnder: pendingKeyPolicy) {
+            return true
+        }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
             publicKey(tag: tag, reconstructPublicKey: reconstructPublicKey) == publicKeyBase64
         }
+    }
+
+    private func pendingKey(at tag: String, wasCreatedUnder policy: BiometricPolicy) -> Bool {
+        record(tag: tag)?.policy == policy
     }
 }
