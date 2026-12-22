@@ -376,7 +376,7 @@ extension Wallet {
         Logger.smartWallet.warning(LogEvents.walletDeviceKeyLost, attributes: ["error": "\(error)"])
         _needsRecovery = true
         _deviceSignerApproved = false
-        _deviceKeyLoss = error == .biometricKeyInvalidated ? .invalidated : .unreadable
+        _deviceKeyLoss = error == .keyNotFound ? .unreadable : .invalidated
     }
 
     func deviceKeyIsUsable() {

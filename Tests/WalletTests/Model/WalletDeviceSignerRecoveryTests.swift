@@ -146,14 +146,18 @@ struct WalletDeviceSignerRecoveryTests {
         #expect(await wallet.needsRecovery() == false)
     }
 
-    @Test func replacesADeviceKeyThatAnEnrollmentChangeInvalidated() async throws {
+    @Test(arguments: [
+        DeviceSignerError.biometricKeyInvalidated,
+        .signingFailed(operation: "Secure Enclave key reconstruction", underlyingError: EnclaveFailure.keyGone)
+    ])
+    func replacesADeviceKeyThatLoadsButCanNoLongerSign(error: DeviceSignerError) async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()
         let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
         try await wallet.recover()
         try await wallet.useSigner(.device)
         let locator = try #require(await wallet.localDeviceSigner())
-        storage.signMessageError = .biometricKeyInvalidated
+        storage.signMessageError = error
 
         await #expect(throws: SignerError.self) {
             try await wallet.makeSignRequest(for: locator.value, message: Data("m".utf8).base64EncodedString())
