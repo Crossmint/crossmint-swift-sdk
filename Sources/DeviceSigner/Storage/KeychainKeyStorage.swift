@@ -86,14 +86,14 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
 
         let unlocked = try await keychain.unlock(tag: tag, record: record)
         guard let key = try? P256.Signing.PrivateKey(rawRepresentation: unlocked.data) else {
-            throw keychain.failure(.keyNotFound, of: unlocked)
+            throw await keychain.failure(.keyNotFound, of: unlocked)
         }
 
         let ecdsaSignature: P256.Signing.ECDSASignature
         do {
             ecdsaSignature = try key.signature(for: messageData)
         } catch {
-            throw keychain.failure(
+            throw await keychain.failure(
                 .signingFailed(operation: "Keychain signature", underlyingError: error),
                 of: unlocked
             )
@@ -107,7 +107,9 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func deleteKey(address: String) async throws(DeviceSignerError) {
-        try keychain.delete(tag: "\(walletKeyPrefix)\(address)")
+        let tag = "\(walletKeyPrefix)\(address)"
+        try keychain.delete(tag: tag)
+        await keychain.endSession(tag: tag)
     }
 
     public func deletePendingKey(publicKeyBase64: String) async throws(DeviceSignerError) {
