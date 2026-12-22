@@ -11,9 +11,6 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
     package var locked = false
-    package var willDelete: (@Sendable () -> Void)?
-    package var willWaitForExclusiveAccess: (@Sendable () -> Void)?
-    private let exclusiveAccess = NSLock()
 
     package init() {}
 
@@ -74,7 +71,6 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
     package func delete(tag: String) throws(DeviceSignerError) {
         if let deleteError { throw deleteError }
-        willDelete?()
         items[tag] = nil
         protectedTags.remove(tag)
         invalidatedTags.remove(tag)
@@ -82,13 +78,6 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
     package func allTags(prefix: String) -> [String] {
         items.keys.filter { $0.hasPrefix(prefix) }
-    }
-
-    package func withExclusiveAccess(_ body: () throws(DeviceSignerError) -> Void) throws(DeviceSignerError) {
-        willWaitForExclusiveAccess?()
-        exclusiveAccess.lock()
-        defer { exclusiveAccess.unlock() }
-        try body()
     }
 }
 
