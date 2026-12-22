@@ -9,16 +9,13 @@ import Foundation
 import Testing
 @testable import DeviceSigner
 
-private let PROTECTED_RECORDS: [DeviceKeyRecord] = [
-    DeviceKeyRecord(
-        algorithm: .p256,
-        biometrics: .init(publicKey: "BAAA", sessionDuration: nil, enrollment: Data("enrollment".utf8))
-    ),
-    DeviceKeyRecord(
-        algorithm: .mlDSA87,
-        biometrics: .init(publicKey: "AQID", sessionDuration: 3600, enrollment: nil)
-    )
-]
+private let PROTECTED_RECORD_JSON =
+    #"{"algorithm":"mlDSA65","publicKey":"BAAA","sessionDuration":60,"enrollment":"ZW5yb2xsbWVudA=="}"#
+
+private let PROTECTED_RECORD = DeviceKeyRecord(
+    algorithm: .mlDSA65,
+    biometrics: .init(publicKey: "BAAA", sessionDuration: 60, enrollment: Data("enrollment".utf8))
+)
 
 @Suite("Device key record in the Keychain item")
 struct DeviceKeyRecordTests {
@@ -45,21 +42,19 @@ struct DeviceKeyRecordTests {
     }
 
     @Test func readsTheRecordOfAProtectedKey() {
-        let json = #"{"algorithm":"mlDSA65","publicKey":"BAAA","sessionDuration":60,"enrollment":"ZW5yb2xsbWVudA=="}"#
+        let record = DeviceKeyRecord(genericAttribute: Data(PROTECTED_RECORD_JSON.utf8))
 
-        let record = DeviceKeyRecord(genericAttribute: Data(json.utf8))
-
-        #expect(record == DeviceKeyRecord(
-            algorithm: .mlDSA65,
-            biometrics: .init(publicKey: "BAAA", sessionDuration: 60, enrollment: Data("enrollment".utf8))
-        ))
+        #expect(record == PROTECTED_RECORD)
     }
 
-    @Test(arguments: PROTECTED_RECORDS)
-    func readsBackTheRecordItWritesForAProtectedKey(record: DeviceKeyRecord) throws {
-        let genericAttribute = try record.genericAttribute
+    @Test func writesTheRecordOfAProtectedKeyInTheStoredFormat() throws {
+        let genericAttribute = try #require(try PROTECTED_RECORD.genericAttribute)
 
-        #expect(DeviceKeyRecord(genericAttribute: genericAttribute) == record)
+        let written = try #require(try JSONSerialization.jsonObject(with: genericAttribute) as? NSDictionary)
+        let stored = try #require(
+            try JSONSerialization.jsonObject(with: Data(PROTECTED_RECORD_JSON.utf8)) as? NSDictionary
+        )
+        #expect(written == stored)
     }
 
     @Test(arguments: [

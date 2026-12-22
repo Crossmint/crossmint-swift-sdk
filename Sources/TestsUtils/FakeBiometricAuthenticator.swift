@@ -35,19 +35,16 @@ package final class FakeBiometricAuthenticator: BiometricAuthenticator, @uncheck
     }
 
     package func authenticate(reason: String) async throws(DeviceSignerError) -> LAContext {
-        let holds = locked {
-            promptCount += 1
-            return holding
-        }
-        if holds {
-            await withCheckedContinuation { continuation in
-                let waiters = locked {
-                    heldPrompts.append(continuation)
-                    defer { promptWaiters = [] }
-                    return promptWaiters
-                }
-                waiters.forEach { $0.resume() }
+        await withCheckedContinuation { continuation in
+            let waiters: [CheckedContinuation<Void, Never>]? = locked {
+                promptCount += 1
+                guard holding else { return nil }
+                heldPrompts.append(continuation)
+                defer { promptWaiters = [] }
+                return promptWaiters
             }
+            guard let waiters else { return continuation.resume() }
+            waiters.forEach { $0.resume() }
         }
         if let authenticationError { throw authenticationError }
         return LAContext()

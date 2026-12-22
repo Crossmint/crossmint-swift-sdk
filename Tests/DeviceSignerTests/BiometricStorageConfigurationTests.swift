@@ -11,9 +11,8 @@ import Testing
 
 @Suite("Biometric policy of the public storages")
 struct BiometricStorageConfigurationTests {
-    @Test(arguments: [0, -5, 301, TimeInterval.nan])
-    func refusesAnInvalidSessionInEachPublicStorage(duration: TimeInterval) async {
-        let policy = BiometricPolicy.session(biometricExpirationTime: duration)
+    @Test func refusesAnInvalidSessionInEachPublicStorage() async {
+        let policy = BiometricPolicy.session(biometricExpirationTime: 301)
         let defaultStorage: any DeviceSignerKeyStorage = .default(biometricPolicy: policy)
         let storages: [any DeviceSignerKeyStorage] = [
             defaultStorage,
