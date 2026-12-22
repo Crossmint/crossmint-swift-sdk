@@ -23,14 +23,16 @@ public enum DeviceSignerError: Error, Sendable {
     case invalidMessage
     /// The user or the system closed the Face ID or Touch ID prompt. Nothing was signed.
     case biometricCancelled
-    /// Face ID or Touch ID did not recognize the user, or is locked after too many failed attempts.
+    /// Face ID or Touch ID did not recognize the user, or it is locked after too many attempts.
     case biometricFailed
-    /// The device cannot use Face ID or Touch ID: it has no biometric hardware, no passcode,
-    /// or the user did not let the app use Face ID.
+    /// The device cannot use Face ID or Touch ID. It has no biometric hardware, no passcode,
+    /// or the user denied the app access.
     case biometricUnavailable
     /// The device supports Face ID or Touch ID, but no face or finger is enrolled.
     case biometricNotEnrolled
     /// A face or finger was added or removed after the key was created. The key cannot sign again.
+    ///
+    /// Call `recover()` on the wallet to register a new device signer key.
     case biometricKeyInvalidated
     /// The biometric policy is not valid. The `biometricExpirationTime` of a session must be more than 0 and at most 300 seconds.
     case invalidBiometricPolicy
@@ -73,7 +75,7 @@ public enum DeviceSignerError: Error, Sendable {
         case .biometricNotEnrolled:
             "No face or finger is enrolled for Face ID or Touch ID on this device."
         case .biometricKeyInvalidated:
-            "The device signer key cannot sign because the enrolled faces or fingers changed."
+            "The device signer key cannot sign because a face or finger was added or removed."
         case .invalidBiometricPolicy:
             "The biometricExpirationTime of a biometric session must be more than 0 and at most 300 seconds."
         }
@@ -90,8 +92,8 @@ public enum DeviceSignerError: Error, Sendable {
         case .biometricCancelled:
             "Let the user try again."
         case .biometricFailed:
-            "Let the user try again, or sign with another signer of the wallet. "
-                + "If biometrics are locked, the user must unlock the device with the passcode first."
+            "Let the user try again, or use another signer of the wallet. "
+                + "If Face ID or Touch ID is locked, the user must enter the device passcode to unlock it."
         case .biometricUnavailable:
             "Use BiometricPolicy.none on this device, or another signer."
         case .biometricNotEnrolled:
