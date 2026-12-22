@@ -91,11 +91,15 @@ extension DeviceSignerKeychainStorage {
         let authenticator = authenticator
         let recordedEnrollment = biometrics.enrollment != nil
         let check: @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext = {
+            () async throws(DeviceSignerError) -> AuthenticatedContext in
             do throws(DeviceSignerError) {
                 return AuthenticatedContext(context: try await authenticator.authenticate(reason: Self.signingReason))
-            } catch .biometricNotEnrolled where recordedEnrollment {
-                logger.warning("Device signer key invalidated: no biometrics are enrolled")
-                throw .biometricKeyInvalidated
+            } catch {
+                if case .biometricNotEnrolled = error, recordedEnrollment {
+                    logger.warning("Device signer key invalidated: no biometrics are enrolled")
+                    throw DeviceSignerError.biometricKeyInvalidated
+                }
+                throw error
             }
         }
         guard let duration = biometrics.sessionDuration else {
