@@ -7,6 +7,7 @@
 
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 /// A ``DeviceSignerKeyStorage`` implementation backed by the iOS Secure Enclave.
@@ -108,7 +109,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         let publicKeyBase64 = key.publicKey.base64EncodedString()
         let tag = address.map { "\(walletKeyPrefix)\($0)" }
             ?? DeviceSignerKeychainStorage.pendingTag(publicKeyBase64: publicKeyBase64)
-        try keychain.save(key.dataRepresentation, tag: tag, algorithm: algorithm)
+        try keychain.save(key.dataRepresentation, tag: tag, record: DeviceKeyRecord(algorithm: algorithm))
         return publicKeyBase64
     }
 
@@ -120,7 +121,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func getKey(address: String) async -> String? {
-        keychain.load(tag: "\(walletKeyPrefix)\(address)").flatMap(publicKeyBase64(of:))
+        keychain.publicKey(tag: "\(walletKeyPrefix)\(address)", reconstructPublicKey: publicKeyBase64(of:))
     }
 
     public func signMessage(
@@ -217,8 +218,13 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     private func isUsable(_ keyData: Data) -> SecureEnclave.P256.Signing.PrivateKey? {
+        let context = LAContext()
+        context.interactionNotAllowed = true
         do {
-            let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: keyData)
+            let key = try SecureEnclave.P256.Signing.PrivateKey(
+                dataRepresentation: keyData,
+                authenticationContext: context
+            )
             _ = try key.signature(for: Data([0x00]))
             return key
         } catch {
