@@ -330,6 +330,29 @@ struct BiometricPolicyTests {
         ))
     }
 
+    @Test func keepsTheSessionOfAKeyThatReplacedAKeyWhosePromptWasUp() async throws {
+        let storage = storage(.session(biometricExpirationTime: 60))
+        _ = try await storage.generateKey(address: address)
+        authenticator.holdPrompts()
+        let replacedKeySigning = Task { try await storage.signMessage(address: address, message: message) }
+        await authenticator.promptShown()
+
+        let replacement = try await storage.generateKey(address: address)
+        let replacementSigning = Task { try await storage.signMessage(address: address, message: message) }
+        await checkWaiters.reach(2)
+        authenticator.releasePrompts()
+
+        await #expect(throws: DeviceSignerError.keyNotFound) {
+            try await replacedKeySigning.value
+        }
+        _ = try await replacementSigning.value
+        let signature = try await storage.signMessage(address: address, message: message)
+        #expect(authenticator.prompts == 2)
+        #expect(P256SignatureCheck.verifies(
+            r: signature.r, s: signature.s, publicKeyBase64: replacement, messageBase64: message
+        ))
+    }
+
     private func biometricAccessControl() throws -> SecAccessControl {
         try #require(SecAccessControlCreateWithFlags(
             nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .biometryCurrentSet, nil
