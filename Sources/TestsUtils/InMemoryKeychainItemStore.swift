@@ -7,13 +7,11 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     package private(set) var items: [String: KeychainItem] = [:]
     private var protectedTags: Set<String> = []
     private var invalidatedTags: Set<String> = []
+    private var corruptedItems: [String: KeychainItem] = [:]
     package var saveError: DeviceSignerError?
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
     package var locked = false
-    package var willDelete: (@Sendable () -> Void)?
-    package var willWaitForExclusiveAccess: (@Sendable () -> Void)?
-    private let exclusiveAccess = NSLock()
 
     package init() {}
 
@@ -30,7 +28,13 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     /// Keeps the item but makes its bytes unusable as a key, as after a restore from backup.
     package func corrupt(tag: String) {
         guard let item = items[tag] else { return }
+        corruptedItems[tag] = item
         items[tag] = KeychainItem(data: Data(repeating: 0xff, count: 8), record: item.record)
+    }
+
+    package func restore(tag: String) {
+        guard let item = corruptedItems.removeValue(forKey: tag) else { return }
+        items[tag] = item
     }
 
     package func invalidateProtectedItems() {
@@ -74,7 +78,6 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
     package func delete(tag: String) throws(DeviceSignerError) {
         if let deleteError { throw deleteError }
-        willDelete?()
         items[tag] = nil
         protectedTags.remove(tag)
         invalidatedTags.remove(tag)
@@ -82,13 +85,6 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
     package func allTags(prefix: String) -> [String] {
         items.keys.filter { $0.hasPrefix(prefix) }
-    }
-
-    package func withExclusiveAccess(_ body: () throws(DeviceSignerError) -> Void) throws(DeviceSignerError) {
-        willWaitForExclusiveAccess?()
-        exclusiveAccess.lock()
-        defer { exclusiveAccess.unlock() }
-        try body()
     }
 }
 

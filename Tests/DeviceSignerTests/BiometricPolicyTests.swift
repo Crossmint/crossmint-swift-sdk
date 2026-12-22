@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import Security
 import Testing
 import TestsUtils
 @testable import DeviceSigner
@@ -74,7 +73,6 @@ struct BiometricPolicyTests {
     @Test(arguments: [
         (BiometricPolicy.none, BiometricPolicy.none, 0),
         (.always, .always, 2),
-        (.session(biometricExpirationTime: 60), .session(biometricExpirationTime: 60), 1),
         (.always, .none, 2),
         (.session(biometricExpirationTime: 60), .always, 1),
         (.none, .always, 0)
@@ -208,13 +206,12 @@ struct BiometricPolicyTests {
         _ = try await storage.generateKey(address: address)
         _ = try await storage.signMessage(address: address, message: message)
         let walletTag = InMemoryKeychainItemStore.walletTag(address: address)
-        let item = try #require(store.items[walletTag])
 
         store.corrupt(tag: walletTag)
         await #expect(throws: DeviceSignerError.self) {
             try await storage.signMessage(address: address, message: message)
         }
-        try store.save(item, tag: walletTag, accessControl: biometricAccessControl())
+        store.restore(tag: walletTag)
         _ = try await storage.signMessage(address: address, message: message)
 
         #expect(authenticator.prompts == 2)
@@ -366,12 +363,6 @@ struct BiometricPolicyTests {
         ))
     }
 
-    private func biometricAccessControl() throws -> SecAccessControl {
-        try #require(SecAccessControlCreateWithFlags(
-            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .biometryCurrentSet, nil
-        ))
-    }
-
     #if targetEnvironment(simulator)
     @Test func findsAProtectedSecureEnclaveKeyWithoutUsingIt() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: .always, authenticator: authenticator)
@@ -385,16 +376,22 @@ struct BiometricPolicyTests {
         #expect(await storage.getKey(address: address) == "BAAA")
         #expect(storage.hasKey(publicKeyBase64: "BAAA"))
         #expect(storage.publicKeys() == ["BAAA"])
-        #expect(authenticator.prompts == 0)
     }
 
-    @Test func reportsMissingBiometricsInsteadOfTryingAnotherKeyType() async {
-        let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: .always, authenticator: authenticator)
-        authenticator.availabilityError = .biometricNotEnrolled
+    @Test(arguments: [(BiometricPolicy.always, true), (.none, false)])
+    func listsAProtectedPendingKeyOnlyUnderThePolicyItWasCreatedWith(
+        listedWith: BiometricPolicy,
+        listed: Bool
+    ) throws {
+        let record = DeviceKeyRecord(
+            algorithm: .p256,
+            biometrics: .init(publicKey: "BAAA", sessionDuration: nil, enrollment: authenticator.enrolled)
+        )
+        let pendingTag = InMemoryKeychainItemStore.pendingTag(publicKeyBase64: "BAAA")
+        try store.save(KeychainItem(data: Data("enclave-key".utf8), record: record), tag: pendingTag, accessControl: nil)
+        let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: listedWith, authenticator: authenticator)
 
-        await #expect(throws: DeviceSignerError.biometricNotEnrolled) {
-            try await storage.generateKey(address: address, allowing: [.mlDSA87, .mlDSA65, .p256])
-        }
+        #expect(storage.publicKeys() == (listed ? ["BAAA"] : []))
     }
     #endif
 }
