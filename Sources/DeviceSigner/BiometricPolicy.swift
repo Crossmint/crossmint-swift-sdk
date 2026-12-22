@@ -7,10 +7,15 @@
 
 import Foundation
 
-/// Determines when biometric authentication is required to use the device signing key.
-enum BiometricPolicy: Sendable {
-    /// No biometric prompt. The key is accessible whenever the device is unlocked.
+/// When Face ID or Touch ID is necessary to sign with a device signer key.
+///
+/// The storage sets the policy of a key when it creates the key.
+/// The key keeps that policy, even if you later pass a different policy to the storage.
+///
+/// Apps that use Face ID must set `NSFaceIDUsageDescription` in their `Info.plist`.
+public enum BiometricPolicy: Sendable, Equatable {
+    /// No prompt. The key signs whenever the device is unlocked.
     case none
-    /// Require Face ID or Touch ID on every signing operation.
+    /// Face ID or Touch ID for each signature.
     case always
 }

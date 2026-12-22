@@ -140,13 +140,18 @@ package struct DeviceSignerKeychainStorage {
     package static let walletKeyPrefix = "crossmint.device.wallet."
 
     private let store: KeychainItemStore
+    let authenticator: any BiometricAuthenticator
 
     init() {
         self.init(store: SystemKeychainItemStore())
     }
 
-    package init(store: any KeychainItemStore) {
+    package init(
+        store: any KeychainItemStore,
+        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator()
+    ) {
         self.store = store
+        self.authenticator = authenticator
     }
 
     package static func pendingTag(publicKeyBase64: String) -> String {
@@ -207,8 +212,12 @@ package struct DeviceSignerKeychainStorage {
         return load(tag: tag).flatMap(reconstructPublicKey)
     }
 
-    func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (KeychainItem) -> String?) -> Bool {
-        if record(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64)) != nil { return true }
+    func hasMatchingKey(
+        publicKeyBase64: String,
+        pendingKeyPolicy: BiometricPolicy,
+        reconstructPublicKey: (KeychainItem) -> String?
+    ) -> Bool {
+        if record(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64))?.policy == pendingKeyPolicy { return true }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
             publicKey(tag: tag, reconstructPublicKey: reconstructPublicKey) == publicKeyBase64
         }

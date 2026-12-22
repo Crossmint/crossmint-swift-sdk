@@ -27,6 +27,10 @@ package struct DeviceKeyRecord: Sendable, Equatable {
         self.algorithm = algorithm
         self.biometrics = biometrics
     }
+
+    package var policy: BiometricPolicy {
+        biometrics == nil ? .none : .always
+    }
 }
 
 extension DeviceKeyRecord {
