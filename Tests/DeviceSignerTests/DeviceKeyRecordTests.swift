@@ -23,11 +23,12 @@ struct DeviceKeyRecordTests {
         #expect(DeviceKeyRecord(genericAttribute: nil) == DeviceKeyRecord(algorithm: .p256))
     }
 
-    @Test(arguments: DeviceKeyAlgorithm.allCases)
-    func readsTheAlgorithmMarkerOfVersion170(algorithm: DeviceKeyAlgorithm) {
-        let marker = Data(algorithm.rawValue.utf8)
-
-        #expect(DeviceKeyRecord(genericAttribute: marker) == DeviceKeyRecord(algorithm: algorithm))
+    @Test(arguments: [
+        ("mlDSA65", DeviceKeyAlgorithm.mlDSA65),
+        ("mlDSA87", .mlDSA87)
+    ])
+    func readsTheAlgorithmMarkerOfVersion170(marker: String, algorithm: DeviceKeyAlgorithm) {
+        #expect(DeviceKeyRecord(genericAttribute: Data(marker.utf8)) == DeviceKeyRecord(algorithm: algorithm))
     }
 
     @Test(arguments: [
