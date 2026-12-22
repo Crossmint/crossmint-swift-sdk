@@ -9,15 +9,22 @@
     "chain": "base-sepolia",
     "signer": {
       "type": "device",
+      "publicKey": {
+        "x": "1780731860627700044960722568376592200742329637303199754547598369979440671",
+        "y": "14532552714582660066924456880521368950258152170031413196862950297402215317055"
+      },
       "locator": "device:BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
-    },
-    "isSmartWalletSignature": true
+    }
   },
   "approvals": {
     "pending": [
       {
         "signer": {
           "type": "device",
+          "publicKey": {
+            "x": "1780731860627700044960722568376592200742329637303199754547598369979440671",
+            "y": "14532552714582660066924456880521368950258152170031413196862950297402215317055"
+          },
           "locator": "device:BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
         },
         "message": "SGVsbG8sIENyb3NzbWludCE="

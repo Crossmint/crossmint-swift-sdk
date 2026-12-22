@@ -8,6 +8,10 @@
     "transaction": "AXGuKpKt4zxavCq2dHNexivchTXKoEQMBmqr6ipcF4QPfTXJRJcBLhsCgcLRjBsfV44G4atgoq9NWffk27AvpPf17SMGx1iUcy5jcjJoB6s3oK89gBDibnS1KX4qt4MxF6u3aNc5V3V7TiPNPgNDpg2MWH4fwmAp2qwhswdXjvQqwU6iPfT5sPrH5uGVCjBuVbfT9Qrm24u7yw5jCoMEqBtFp1CbZQYYaNQGJuXpo1Tkqnru2uFESE6KVRYQ4UproQPEuJcdnXh7DPd6GNcEdeCf997cC1ZYZYUcSy19usTvPpYmrFGiRacwPQ8GfNYZES6rxgQMRxaiNem5nuzVH9841e39wpzbCw4FkZ1LnrNM9A8QaR7JMVRsbXZFLJB",
     "signer": {
       "type": "device",
+      "publicKey": {
+        "x": "1780731860627700044960722568376592200742329637303199754547598369979440671",
+        "y": "14532552714582660066924456880521368950258152170031413196862950297402215317055"
+      },
       "locator": "device:BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
     },
     "feeConfig": {
@@ -25,6 +29,10 @@
       {
         "signer": {
           "type": "device",
+          "publicKey": {
+            "x": "1780731860627700044960722568376592200742329637303199754547598369979440671",
+            "y": "14532552714582660066924456880521368950258152170031413196862950297402215317055"
+          },
           "locator": "device:BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
         },
         "message": "device-approval-message"
