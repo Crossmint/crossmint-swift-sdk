@@ -29,11 +29,9 @@ package protocol KeychainItemStore: Sendable {
     func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError)
     func delete(tag: String) throws(DeviceSignerError)
     func allTags(prefix: String) -> [String]
-    func withExclusiveAccess(_ body: () throws(DeviceSignerError) -> Void) throws(DeviceSignerError)
 }
 
 struct SystemKeychainItemStore: KeychainItemStore {
-    private static let exclusiveAccess = NSLock()
     private let service = "com.crossmint.devicesigner"
 
     func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
@@ -122,12 +120,6 @@ struct SystemKeychainItemStore: KeychainItemStore {
         return items.compactMap { $0[kSecAttrAccount] as? String }.filter { $0.hasPrefix(prefix) }
     }
 
-    func withExclusiveAccess(_ body: () throws(DeviceSignerError) -> Void) throws(DeviceSignerError) {
-        Self.exclusiveAccess.lock()
-        defer { Self.exclusiveAccess.unlock() }
-        try body()
-    }
-
     private func itemQuery(tag: String) -> [CFString: Any] {
         [
             kSecClass: kSecClassGenericPassword,
@@ -146,6 +138,8 @@ struct SystemKeychainItemStore: KeychainItemStore {
 package struct DeviceSignerKeychainStorage {
     package static let pendingKeyPrefix = "crossmint.device.pending."
     package static let walletKeyPrefix = "crossmint.device.wallet."
+
+    private static let renameLock = NSLock()
 
     private let store: KeychainItemStore
 
@@ -192,15 +186,15 @@ package struct DeviceSignerKeychainStorage {
     }
 
     func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
-        try store.withExclusiveAccess { [store] () throws(DeviceSignerError) in
-            do throws(DeviceSignerError) {
-                try store.rename(from: oldTag, to: newTag)
-            } catch .storageError(errSecDuplicateItem) {
-                try store.delete(tag: newTag)
-                try store.rename(from: oldTag, to: newTag)
-            } catch .storageError(errSecItemNotFound) {
-                guard store.record(tag: newTag) != nil else { throw DeviceSignerError.keyNotFound }
-            }
+        Self.renameLock.lock()
+        defer { Self.renameLock.unlock() }
+        do throws(DeviceSignerError) {
+            try store.rename(from: oldTag, to: newTag)
+        } catch .storageError(errSecDuplicateItem) {
+            try store.delete(tag: newTag)
+            try store.rename(from: oldTag, to: newTag)
+        } catch .storageError(errSecItemNotFound) {
+            guard store.record(tag: newTag) != nil else { throw DeviceSignerError.keyNotFound }
         }
     }
 
