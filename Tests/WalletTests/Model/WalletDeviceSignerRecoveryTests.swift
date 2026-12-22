@@ -32,7 +32,11 @@ struct WalletDeviceSignerRecoveryTests {
     @Test func dropsThePendingKeyOnceCrossmintCancelledItsRegistration() async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()
-        let wallet = try makeSolanaWallet(walletService: walletService, storage: storage, fileName: "WalletSolanaQuorum")
+        let wallet = try makeSolanaWallet(
+            walletService: walletService,
+            storage: storage,
+            fileName: "WalletSolanaQuorum"
+        )
         let publicKey = try await storage.generateKey(address: nil)
         wallet.pendingDeviceKey = PendingDeviceKey(
             transactionId: "5b1d3e0c-7a42-4c8e-9f16-2e7d8a9b0c31",
