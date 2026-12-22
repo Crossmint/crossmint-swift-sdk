@@ -85,8 +85,14 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         }
 
         let unlocked = try await keychain.unlock(tag: tag, record: record)
-        guard let key = try? P256.Signing.PrivateKey(rawRepresentation: unlocked.data) else {
-            throw keychain.failure(.keyNotFound, of: unlocked)
+        let key: P256.Signing.PrivateKey
+        do {
+            key = try P256.Signing.PrivateKey(rawRepresentation: unlocked.data)
+        } catch {
+            let lost: DeviceSignerError = unlocked.biometrics == nil
+                ? .keyNotFound
+                : .signingFailed(operation: "Keychain key reconstruction", underlyingError: error)
+            throw keychain.failure(lost, of: unlocked)
         }
 
         let ecdsaSignature: P256.Signing.ECDSASignature
