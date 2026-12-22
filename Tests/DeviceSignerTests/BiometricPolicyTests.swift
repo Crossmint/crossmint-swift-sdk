@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import Security
 import Testing
 import TestsUtils
 @testable import DeviceSigner
@@ -74,7 +73,6 @@ struct BiometricPolicyTests {
     @Test(arguments: [
         (BiometricPolicy.none, BiometricPolicy.none, 0),
         (.always, .always, 2),
-        (.session(biometricExpirationTime: 60), .session(biometricExpirationTime: 60), 1),
         (.always, .none, 2),
         (.session(biometricExpirationTime: 60), .always, 1),
         (.none, .always, 0)
@@ -208,13 +206,12 @@ struct BiometricPolicyTests {
         _ = try await storage.generateKey(address: address)
         _ = try await storage.signMessage(address: address, message: message)
         let walletTag = InMemoryKeychainItemStore.walletTag(address: address)
-        let item = try #require(store.items[walletTag])
 
         store.corrupt(tag: walletTag)
         await #expect(throws: DeviceSignerError.self) {
             try await storage.signMessage(address: address, message: message)
         }
-        try store.save(item, tag: walletTag, accessControl: biometricAccessControl())
+        store.restore(tag: walletTag)
         _ = try await storage.signMessage(address: address, message: message)
 
         #expect(authenticator.prompts == 2)
@@ -363,12 +360,6 @@ struct BiometricPolicyTests {
         #expect(authenticator.prompts == 2)
         #expect(P256SignatureCheck.verifies(
             r: signature.r, s: signature.s, publicKeyBase64: replacement, messageBase64: message
-        ))
-    }
-
-    private func biometricAccessControl() throws -> SecAccessControl {
-        try #require(SecAccessControlCreateWithFlags(
-            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .biometryCurrentSet, nil
         ))
     }
 

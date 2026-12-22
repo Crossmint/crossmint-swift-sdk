@@ -7,6 +7,7 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     package private(set) var items: [String: KeychainItem] = [:]
     private var protectedTags: Set<String> = []
     private var invalidatedTags: Set<String> = []
+    private var corruptedItems: [String: KeychainItem] = [:]
     package var saveError: DeviceSignerError?
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
@@ -27,7 +28,13 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     /// Keeps the item but makes its bytes unusable as a key, as after a restore from backup.
     package func corrupt(tag: String) {
         guard let item = items[tag] else { return }
+        corruptedItems[tag] = item
         items[tag] = KeychainItem(data: Data(repeating: 0xff, count: 8), record: item.record)
+    }
+
+    package func restore(tag: String) {
+        guard let item = corruptedItems.removeValue(forKey: tag) else { return }
+        items[tag] = item
     }
 
     package func invalidateProtectedItems() {
