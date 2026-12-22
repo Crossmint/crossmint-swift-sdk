@@ -157,6 +157,17 @@ struct WalletDeviceSignerRecoveryTests {
         try await wallet.recover()
         try await wallet.useSigner(.device)
         let locator = try #require(await wallet.localDeviceSigner())
+        walletService.getWalletSignerLocators = [locator.value]
+        walletService.getSignerResponses = [
+            locator.value: AddDelegatedSignerResponse(
+                chains: nil,
+                transaction: RegistrationTransaction(id: "registered-device-key", status: "success")
+            )
+        ]
+        walletService.fetchTransactionResult = try GetFromFile.getModelFrom(
+            fileName: "RemoveSignerTransactionSuccess",
+            bundle: Bundle.module
+        ) as SolanaTransactionApiModel
         storage.signMessageError = error
 
         await #expect(throws: SignerError.self) {

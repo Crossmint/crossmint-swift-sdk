@@ -103,6 +103,9 @@ extension Wallet {
             deviceKeyIsUsable()
             return nil
         }
+        if _deviceKeyLoss == .invalidated {
+            try? await storage.deleteKey(address: address)
+        }
         switch try await pendingDeviceRegistration(storage: storage) {
         case .awaitingApproval(let transaction):
             guard await pendingDeviceKeyWasAbandoned(before: transaction) else { return transaction }
