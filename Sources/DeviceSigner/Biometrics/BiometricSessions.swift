@@ -77,6 +77,11 @@ package actor BiometricSessions {
         sessions[tag] = nil
     }
 
+    func end(tag: String, publicKey: String) {
+        if checks[tag]?.publicKey == publicKey { checks[tag] = nil }
+        if sessions[tag]?.publicKey == publicKey { sessions[tag] = nil }
+    }
+
     private func isLive(_ session: Session) -> Bool {
         let elapsedSeconds = (Double(now()) - Double(session.start)) / 1_000_000_000
         return elapsedSeconds < session.duration

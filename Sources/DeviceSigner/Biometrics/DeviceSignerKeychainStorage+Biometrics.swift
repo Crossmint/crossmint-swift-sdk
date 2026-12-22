@@ -64,11 +64,11 @@ extension DeviceSignerKeychainStorage {
         }
         let context = try await authenticate(tag: tag, biometrics: biometrics)
         guard self.record(tag: tag)?.biometrics?.publicKey == biometrics.publicKey else {
-            await sessions.end(tag: tag)
+            await sessions.end(tag: tag, publicKey: biometrics.publicKey)
             throw .keyNotFound
         }
         guard let item = load(tag: tag, context: context) else {
-            await sessions.end(tag: tag)
+            await sessions.end(tag: tag, publicKey: biometrics.publicKey)
             throw invalidation(of: biometrics) ?? .keyNotFound
         }
         return UnlockedKey(tag: tag, data: item.data, biometrics: biometrics, context: context)
@@ -76,7 +76,7 @@ extension DeviceSignerKeychainStorage {
 
     func failure(_ error: DeviceSignerError, of key: UnlockedKey) async -> DeviceSignerError {
         guard let biometrics = key.biometrics else { return error }
-        await sessions.end(tag: key.tag)
+        await sessions.end(tag: key.tag, publicKey: biometrics.publicKey)
         return invalidation(of: biometrics) ?? error
     }
 

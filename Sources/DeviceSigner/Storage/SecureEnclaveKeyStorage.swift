@@ -292,6 +292,6 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
 
 extension SecureEnclaveKeyStorage: DeviceKeyListing {
     package func publicKeys() -> [String] {
-        keychain.publicKeys(reconstructPublicKey: publicKeyBase64(of:))
+        keychain.publicKeys(pendingKeyPolicy: biometricPolicy, reconstructPublicKey: publicKeyBase64(of:))
     }
 }
