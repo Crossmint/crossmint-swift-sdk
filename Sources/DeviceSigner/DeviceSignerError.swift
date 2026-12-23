@@ -34,7 +34,7 @@ public enum DeviceSignerError: Error, Sendable {
     ///
     /// Call `recover()` on the wallet to register a new device signer key.
     case biometricKeyInvalidated
-    /// The biometric policy is not valid. The `biometricExpirationTime` of a session must be more than 0 and at most 300 seconds.
+    /// The biometric policy is not valid. The `biometricExpirationTime` of a session must be a finite number of seconds greater than 0.
     case invalidBiometricPolicy
 
     public var code: String {
@@ -77,7 +77,7 @@ public enum DeviceSignerError: Error, Sendable {
         case .biometricKeyInvalidated:
             "The device signer key cannot sign because a face or finger was added or removed."
         case .invalidBiometricPolicy:
-            "The biometricExpirationTime of a biometric session must be more than 0 and at most 300 seconds."
+            "The biometricExpirationTime of a biometric session must be a finite number of seconds greater than 0."
         }
     }
 
@@ -101,7 +101,7 @@ public enum DeviceSignerError: Error, Sendable {
         case .biometricKeyInvalidated:
             "Call recover() on the wallet to register a new device signer key."
         case .invalidBiometricPolicy:
-            "Pass a biometricExpirationTime of more than 0 and at most 300 seconds, or use BiometricPolicy.always."
+            "Pass a biometricExpirationTime greater than 0, or use BiometricPolicy.always."
         case .signingFailed, .invalidMessage:
             nil
         }
