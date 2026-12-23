@@ -4,7 +4,7 @@ Add Crossmint smart wallets and user authentication to your iOS app.
 
 ## Overview
 
-Call ``CrossmintSDK/configure(apiKey:logLevel:deviceSignerKeyStorage:)`` once at app startup, then access
+Call ``CrossmintSDK/configure(apiKey:logLevel:)`` once at app startup, then access
 ``CrossmintSDK/shared`` anywhere. It gives you a ``CrossmintWallets`` factory, a
 ``CrossmintAuthManager``, and an ``AuthClient`` for explicit OTP lifecycle control.
 
@@ -24,6 +24,7 @@ Wallets are chain-specific: use ``EVMWallet`` for Ethereum-compatible chains and
 - ``EVMWallet``
 - ``SolanaWallet``
 - ``WalletOptions``
+- ``WalletsConfiguration``
 - ``WalletError``
 
 ### Signing

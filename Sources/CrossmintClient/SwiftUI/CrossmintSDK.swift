@@ -14,7 +14,7 @@ import Web
 
 /// Entry point for the Crossmint SDK.
 ///
-/// Call ``configure(apiKey:logLevel:deviceSignerKeyStorage:)`` once at app startup before accessing ``shared``.
+/// Call ``configure(apiKey:logLevel:)`` once at app startup before accessing ``shared``.
 /// Accessing ``shared`` before configuring causes a `fatalError`.
 ///
 /// When using an email or phone OTP signer, observe ``isOTPRequired`` to know when to display an OTP input,
@@ -40,7 +40,7 @@ import Web
 final public class CrossmintSDK: ObservableObject {
     @MainActor private static var _shared: CrossmintSDK?
 
-    /// The configured SDK instance. Access after calling ``configure(apiKey:logLevel:deviceSignerKeyStorage:)``.
+    /// The configured SDK instance. Access after calling ``configure(apiKey:logLevel:)``.
     @MainActor public static var shared: CrossmintSDK {
         guard let instance = _shared else {
             fatalError(
@@ -58,35 +58,28 @@ final public class CrossmintSDK: ObservableObject {
     /// - Parameters:
     ///   - apiKey: A client API key (prefixed `ck_`).
     ///   - logLevel: Controls SDK log verbosity. Defaults to `.error`.
-    ///   - deviceSignerKeyStorage: The storage of device signer keys. To require Face ID or Touch ID
-    ///     for new keys, pass `.default(biometricPolicy:)`.
-    ///
-    ///     Your app also needs `NSFaceIDUsageDescription` in its `Info.plist`.
-    @MainActor public static func configure(
-        apiKey: String,
-        logLevel: LogLevel = .error,
-        deviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
-    ) {
-        configure(
-            apiKey: apiKey,
-            logLevel: logLevel,
-            httpClient: .live,
-            deviceSignerKeyStorage: deviceSignerKeyStorage
-        )
+    @MainActor public static func configure(apiKey: String, logLevel: LogLevel = .error) {
+        configure(apiKey: apiKey, logLevel: logLevel, httpClient: .live)
     }
 
     @MainActor package static func configure(
         apiKey: String,
         logLevel: LogLevel = .error,
         httpClient: HTTPClient,
-        deviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
+        makeDeviceSignerKeyStorage: @escaping @Sendable (BiometricPolicy) -> any DeviceSignerKeyStorage = {
+            .default(biometricPolicy: $0)
+        }
     ) {
         guard _shared == nil else {
             Logger.sdk.warning("CrossmintSDK.configure() called after SDK is already configured — ignoring")
             return
         }
         Logger.level = logLevel
-        _shared = CrossmintSDK(apiKey: apiKey, httpClient: httpClient, deviceSignerKeyStorage: deviceSignerKeyStorage)
+        _shared = CrossmintSDK(
+            apiKey: apiKey,
+            httpClient: httpClient,
+            makeDeviceSignerKeyStorage: makeDeviceSignerKeyStorage
+        )
     }
 
     private let sdk: ClientSDK
@@ -101,6 +94,28 @@ final public class CrossmintSDK: ObservableObject {
     public let authClient: AuthClient
 
     let crossmintTEE: CrossmintTEE
+
+    /// Returns a wallets client that uses `configuration`.
+    ///
+    /// Use this method to make the user confirm with Face ID or Touch ID before a device signer key signs.
+    /// The ``crossmintWallets`` property uses the default configuration, with no Face ID or Touch ID.
+    ///
+    /// ```swift
+    /// let wallets = CrossmintSDK.shared.crossmintWallets(
+    ///     configuration: WalletsConfiguration(deviceSignerBiometricPolicy: .session(biometricExpirationTime: 60))
+    /// )
+    /// let wallet = try await wallets.createWallet(
+    ///     chain: EVMChain.baseSepolia,
+    ///     recoveryMethods: [.email("user@example.com")],
+    ///     options: WalletOptions(deviceSigner: true)
+    /// )
+    /// ```
+    ///
+    /// - Parameter configuration: The settings of the wallets client.
+    /// - Returns: A new wallets client for each call.
+    public func crossmintWallets(configuration: WalletsConfiguration) -> CrossmintWallets {
+        sdk.crossmintWallets(configuration: configuration)
+    }
 
     /// Emits `true` when a pending transaction is waiting for the user to enter an email or phone OTP.
     public var isOTPRequired: Published<Bool>.Publisher {
@@ -131,7 +146,11 @@ final public class CrossmintSDK: ObservableObject {
         await authManager.setJWT(jwt)
     }
 
-    private init(apiKey: String, httpClient: HTTPClient, deviceSignerKeyStorage: any DeviceSignerKeyStorage) {
+    private init(
+        apiKey: String,
+        httpClient: HTTPClient,
+        makeDeviceSignerKeyStorage: @escaping @Sendable (BiometricPolicy) -> any DeviceSignerKeyStorage
+    ) {
         sdkInstances += 1
         if sdkInstances > 1 {
             Logger.sdk.error("Multiple SDK instances created, behaviour is undefined")
@@ -142,7 +161,7 @@ final public class CrossmintSDK: ObservableObject {
             innerSdk = try CrossmintClient.sdk(
                 key: apiKey,
                 httpClient: httpClient,
-                deviceSignerKeyStorage: deviceSignerKeyStorage
+                makeDeviceSignerKeyStorage: makeDeviceSignerKeyStorage
             )
         } catch {
             Logger.client.error("Invalid Crossmint API key provided: \(error)")
@@ -151,7 +170,7 @@ final public class CrossmintSDK: ObservableObject {
 
         let authManager = innerSdk.authManager
         sdk = innerSdk
-        crossmintWallets = innerSdk.crossmintWallets()
+        crossmintWallets = innerSdk.crossmintWallets(configuration: WalletsConfiguration())
         self.authManager = authManager
         self.authClient = innerSdk.authClient
         crossmintService = innerSdk.crossmintService
