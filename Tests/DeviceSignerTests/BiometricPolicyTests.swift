@@ -10,15 +10,57 @@ import Testing
 import TestsUtils
 @testable import DeviceSigner
 
+private final class CheckWaiters: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+    func add() {
+        lock.lock()
+        count += 1
+        let reached = waiters.filter { $0.count <= count }
+        waiters.removeAll { $0.count <= count }
+        lock.unlock()
+        reached.forEach { $0.continuation.resume() }
+    }
+
+    func reach(_ target: Int) async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            let reached = count >= target
+            if !reached { waiters.append((target, continuation)) }
+            lock.unlock()
+            if reached { continuation.resume() }
+        }
+    }
+}
+
+private final class TestClock: @unchecked Sendable {
+    private(set) var now: UInt64 = 1_000_000_000_000
+
+    func advance(by seconds: TimeInterval) {
+        now += UInt64(seconds * 1_000_000_000)
+    }
+}
+
 @Suite("Device keys under a biometric policy")
 struct BiometricPolicyTests {
     private let address = UUID().uuidString
     private let message = Data(UUID().uuidString.utf8).base64EncodedString()
     private let store = InMemoryKeychainItemStore()
     private let authenticator = FakeBiometricAuthenticator()
+    private let clock = TestClock()
+    private let checkWaiters = CheckWaiters()
+    private let sessions: BiometricSessions
+
+    init() {
+        sessions = BiometricSessions(
+            now: { [clock] in clock.now }, waitsForCheck: { [checkWaiters] in checkWaiters.add() }
+        )
+    }
 
     private func storage(_ policy: BiometricPolicy) -> KeychainKeyStorage {
-        .inMemory(store, biometricPolicy: policy, authenticator: authenticator)
+        .inMemory(store, biometricPolicy: policy, authenticator: authenticator, sessions: sessions)
     }
 
     private func storageWithKey(_ policy: BiometricPolicy) async throws(DeviceSignerError) -> KeychainKeyStorage {
@@ -52,6 +94,7 @@ struct BiometricPolicyTests {
         (BiometricPolicy.none, BiometricPolicy.none, 0),
         (.always, .always, 2),
         (.always, .none, 2),
+        (.session(biometricExpirationTime: 60), .always, 1),
         (.none, .always, 0)
     ])
     func promptsAsThePolicyOfTheKeyRequires(
@@ -80,8 +123,11 @@ struct BiometricPolicyTests {
     @Test(arguments: [
         (BiometricPolicy.none, BiometricPolicy.none, true),
         (.always, .always, true),
+        (.session(biometricExpirationTime: 60), .session(biometricExpirationTime: 60), true),
         (.none, .always, false),
-        (.always, .none, false)
+        (.always, .none, false),
+        (.always, .session(biometricExpirationTime: 60), false),
+        (.session(biometricExpirationTime: 60), .session(biometricExpirationTime: 30), false)
     ])
     func matchesAPendingKeyOnlyUnderThePolicyItWasCreatedWith(
         createdWith: BiometricPolicy,
@@ -106,6 +152,91 @@ struct BiometricPolicyTests {
         await #expect(throws: DeviceSignerError.biometricKeyInvalidated) { try await sign(storage) }
     }
 
+    @Test(arguments: [DeviceSignerError.biometricCancelled, .biometricFailed, .biometricUnavailable])
+    func reportsAFailedCheckWithoutStartingASession(error: DeviceSignerError) async throws {
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        authenticator.authenticationError = error
+
+        await #expect(throws: error) { try await sign(storage) }
+        authenticator.authenticationError = nil
+        _ = try await sign(storage)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test(arguments: [60, 3600] as [TimeInterval])
+    func promptsAgainOnlyOnceTheSessionEnds(duration: TimeInterval) async throws {
+        let storage = try await storageWithKey(.session(biometricExpirationTime: duration))
+
+        _ = try await sign(storage)
+        clock.advance(by: duration - 0.5)
+        _ = try await sign(storage)
+        #expect(authenticator.prompts == 1)
+
+        clock.advance(by: 0.5)
+        _ = try await sign(storage)
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test(arguments: [0, -5, TimeInterval.nan, .infinity, -TimeInterval.infinity])
+    func refusesASessionThatIsNotAFinitePositiveTime(duration: TimeInterval) async {
+        await #expect(throws: DeviceSignerError.invalidBiometricPolicy) {
+            try await storage(.session(biometricExpirationTime: duration)).generateKey(address: address)
+        }
+        #expect(store.tags.isEmpty)
+    }
+
+    @Test func promptsForEachKeyInItsOwnSession() async throws {
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        let otherAddress = UUID().uuidString
+        _ = try await storage.generateKey(address: otherAddress)
+
+        _ = try await sign(storage)
+        _ = try await storage.signMessage(address: otherAddress, message: message)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test func promptsForAKeyThatReplacedTheKeyOfTheSession() async throws {
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        _ = try await sign(storage)
+
+        let replacement = try await storage.generateKey(address: address)
+        let signature = try await sign(storage)
+
+        #expect(authenticator.prompts == 2)
+        #expect(verifies(signature, replacement))
+    }
+
+    @Test func endsTheSessionWhenASignatureFails() async throws {
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        _ = try await sign(storage)
+        let walletTag = InMemoryKeychainItemStore.walletTag(address: address)
+
+        store.corrupt(tag: walletTag)
+        await #expect(throws: DeviceSignerError.self) { try await sign(storage) }
+        store.restore(tag: walletTag)
+        _ = try await sign(storage)
+
+        #expect(authenticator.prompts == 2)
+    }
+
+    @Test func sharesOneCheckBetweenConcurrentSignatures() async throws {
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        authenticator.holdPrompts()
+
+        let first = Task { try await sign(storage) }
+        let second = Task { try await sign(storage) }
+        await authenticator.promptShown()
+        await checkWaiters.reach(2)
+        authenticator.authenticationError = .biometricFailed
+        authenticator.releasePrompts()
+
+        await #expect(throws: DeviceSignerError.biometricFailed) { try await first.value }
+        await #expect(throws: DeviceSignerError.biometricFailed) { try await second.value }
+        #expect(authenticator.prompts == 1)
+    }
+
     @Test(arguments: [DeviceSignerError.biometricUnavailable, .biometricNotEnrolled])
     func refusesToCreateAProtectedKeyWithoutBiometrics(error: DeviceSignerError) async {
         authenticator.availabilityError = error
@@ -124,8 +255,9 @@ struct BiometricPolicyTests {
         #expect(await storage(.none).getKey(address: address) == publicKey)
     }
 
-    @Test func reportsAKeyInvalidatedByAnEnrollmentChange() async throws {
-        let storage = try await storageWithKey(.always)
+    @Test(arguments: [BiometricPolicy.always, .session(biometricExpirationTime: 60)])
+    func reportsAKeyInvalidatedByAnEnrollmentChange(policy: BiometricPolicy) async throws {
+        let storage = try await storageWithKey(policy)
         changeEnrollment()
 
         await #expect(throws: DeviceSignerError.biometricKeyInvalidated) { try await sign(storage) }
@@ -184,10 +316,26 @@ struct BiometricPolicyTests {
         let replacement = try await storage.generateKey(address: address)
         authenticator.releasePrompts()
 
-        await #expect(throws: DeviceSignerError.keyNotFound) {
-            try await signing.value
-        }
+        await #expect(throws: DeviceSignerError.keyNotFound) { try await signing.value }
         let signature = try await sign(storage)
+        #expect(verifies(signature, replacement))
+    }
+
+    @Test func keepsTheSessionOfAKeyThatReplacedAKeyWhosePromptWasUp() async throws {
+        let storage = try await storageWithKey(.session(biometricExpirationTime: 60))
+        authenticator.holdPrompts()
+        let replacedKeySigning = Task { try await sign(storage) }
+        await authenticator.promptShown()
+
+        let replacement = try await storage.generateKey(address: address)
+        let replacementSigning = Task { try await sign(storage) }
+        await checkWaiters.reach(2)
+        authenticator.releasePrompts()
+
+        await #expect(throws: DeviceSignerError.keyNotFound) { try await replacedKeySigning.value }
+        _ = try await replacementSigning.value
+        let signature = try await sign(storage)
+        #expect(authenticator.prompts == 2)
         #expect(verifies(signature, replacement))
     }
 

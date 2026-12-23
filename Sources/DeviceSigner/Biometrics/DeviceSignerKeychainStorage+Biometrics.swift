@@ -13,7 +13,7 @@ private let logger = Logger(subsystem: "com.crossmint.devicesigner", category: "
 
 enum KeyProtection {
     case none
-    case biometrics(enrollment: Data?)
+    case biometrics(sessionDuration: TimeInterval?, enrollment: Data?)
 
     var requiresBiometrics: Bool {
         if case .biometrics = self { true } else { false }
@@ -23,16 +23,17 @@ enum KeyProtection {
         switch self {
         case .none:
             DeviceKeyRecord(algorithm: algorithm)
-        case .biometrics(let enrollment):
+        case .biometrics(let sessionDuration, let enrollment):
             DeviceKeyRecord(
                 algorithm: algorithm,
-                biometrics: .init(publicKey: publicKey, sessionDuration: nil, enrollment: enrollment)
+                biometrics: .init(publicKey: publicKey, sessionDuration: sessionDuration, enrollment: enrollment)
             )
         }
     }
 }
 
 struct UnlockedKey {
+    let tag: String
     let data: Data
     let biometrics: DeviceKeyRecord.Biometrics?
     let context: LAContext?
@@ -47,37 +48,68 @@ extension DeviceSignerKeychainStorage {
             return .none
         case .always:
             try authenticator.checkAvailability()
-            return .biometrics(enrollment: authenticator.enrollment())
+            return .biometrics(sessionDuration: nil, enrollment: authenticator.enrollment())
+        case .session(let duration):
+            guard duration.isFinite, duration > 0 else { throw .invalidBiometricPolicy }
+            try authenticator.checkAvailability()
+            return .biometrics(sessionDuration: duration, enrollment: authenticator.enrollment())
         }
     }
 
     func unlock(tag: String, record: DeviceKeyRecord) async throws(DeviceSignerError) -> UnlockedKey {
         guard let biometrics = record.biometrics else {
             guard let item = load(tag: tag) else { throw .keyNotFound }
-            return UnlockedKey(data: item.data, biometrics: nil, context: nil)
+            return UnlockedKey(tag: tag, data: item.data, biometrics: nil, context: nil)
         }
-        let context = try await authenticate(biometrics: biometrics)
+        let context = try await authenticate(tag: tag, biometrics: biometrics)
         guard self.record(tag: tag)?.biometrics?.publicKey == biometrics.publicKey else {
+            await sessions.end(tag: tag, publicKey: biometrics.publicKey)
             throw .keyNotFound
         }
         guard let item = load(tag: tag, context: context) else {
+            await sessions.end(tag: tag, publicKey: biometrics.publicKey)
             throw invalidation(of: biometrics) ?? .keyNotFound
         }
-        return UnlockedKey(data: item.data, biometrics: biometrics, context: context)
+        return UnlockedKey(tag: tag, data: item.data, biometrics: biometrics, context: context)
     }
 
-    func failure(_ error: DeviceSignerError, of key: UnlockedKey) -> DeviceSignerError {
+    func failure(_ error: DeviceSignerError, of key: UnlockedKey) async -> DeviceSignerError {
         guard let biometrics = key.biometrics else { return error }
+        await sessions.end(tag: key.tag, publicKey: biometrics.publicKey)
         return invalidation(of: biometrics) ?? error
     }
 
-    private func authenticate(biometrics: DeviceKeyRecord.Biometrics) async throws(DeviceSignerError) -> LAContext {
-        do throws(DeviceSignerError) {
-            return try await authenticator.authenticate(reason: Self.signingReason)
-        } catch .biometricNotEnrolled where biometrics.enrollment != nil {
-            logger.warning("Device signer key invalidated: no biometrics are enrolled")
-            throw .biometricKeyInvalidated
+    func endSession(tag: String) async {
+        await sessions.end(tag: tag)
+    }
+
+    private func authenticate(
+        tag: String,
+        biometrics: DeviceKeyRecord.Biometrics
+    ) async throws(DeviceSignerError) -> LAContext {
+        let authenticator = authenticator
+        let recordedEnrollment = biometrics.enrollment != nil
+        let check: @Sendable () async throws(DeviceSignerError) -> AuthenticatedContext = {
+            () async throws(DeviceSignerError) -> AuthenticatedContext in
+            do throws(DeviceSignerError) {
+                return AuthenticatedContext(context: try await authenticator.authenticate(reason: Self.signingReason))
+            } catch {
+                if case .biometricNotEnrolled = error, recordedEnrollment {
+                    logger.warning("Device signer key invalidated: no biometrics are enrolled")
+                    throw DeviceSignerError.biometricKeyInvalidated
+                }
+                throw error
+            }
         }
+        guard let duration = biometrics.sessionDuration else {
+            return try await check().context
+        }
+        return try await sessions.context(
+            tag: tag,
+            publicKey: biometrics.publicKey,
+            duration: duration,
+            authenticate: check
+        ).context
     }
 
     private func invalidation(of biometrics: DeviceKeyRecord.Biometrics) -> DeviceSignerError? {
