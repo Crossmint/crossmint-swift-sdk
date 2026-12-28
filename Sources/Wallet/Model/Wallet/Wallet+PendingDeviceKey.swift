@@ -74,20 +74,17 @@ extension Wallet {
         guard pendingDeviceKey == nil, chain.chainType != .evm else { return }
         guard let model = try? await smartWalletService.getWallet(GetMeWalletRequest(chainType: chain.chainType))
         else { return }
-        let deviceKeys = (model.config.signers ?? []).compactMap { entry -> String? in
-            guard case .device(let publicKey) = entry.locator else { return nil }
-            return publicKey
-        }
-        guard let heldKey = deviceKeys.first(where: { storage.hasKey(publicKeyBase64: $0) }),
+        let signerLocators = (model.config.signers ?? []).map(\.locator)
+        guard let heldKey = storage.heldKey(listedIn: signerLocators),
               let registration = try? await smartWalletService.getSigner(
-                SignerLocator.device(publicKey: heldKey).value,
+                heldKey.locator.value,
                 chainType: chain.chainType
               ),
               let transaction = registration.transaction
         else { return }
         pendingDeviceKey = PendingDeviceKey(
             transactionId: transaction.id,
-            publicKeyBase64: heldKey,
+            publicKeyBase64: heldKey.publicKeyBase64,
             storage: storage,
             isFromAnEarlierSession: true
         )

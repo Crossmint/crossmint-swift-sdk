@@ -4,7 +4,7 @@ import LocalAuthentication
 import Security
 
 package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sendable {
-    package private(set) var items: [String: Data] = [:]
+    package private(set) var items: [String: KeychainItem] = [:]
     package var saveError: DeviceSignerError?
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
@@ -24,15 +24,15 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
     /// Keeps the item but makes its bytes unusable as a key, as after a restore from backup.
     package func corrupt(tag: String) {
-        items[tag] = Data(repeating: 0xff, count: 8)
+        items[tag] = KeychainItem(data: Data(repeating: 0xff, count: 8), algorithm: items[tag]?.algorithm ?? .p256)
     }
 
-    package func save(_ data: Data, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
+    package func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
         if let saveError { throw saveError }
-        items[tag] = data
+        items[tag] = item
     }
 
-    package func load(tag: String, prompt: String?, authContext: LAContext?) -> Data? {
+    package func load(tag: String, prompt: String?, authContext: LAContext?) -> KeychainItem? {
         locked ? nil : items[tag]
     }
 

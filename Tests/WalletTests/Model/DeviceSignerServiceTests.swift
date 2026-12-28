@@ -101,4 +101,25 @@ struct DeviceSignerServiceTests {
         #expect(storage.deletePendingKeyCallCount == 0)
         #expect(await storage.getKey(address: walletAddress) == nil)
     }
+
+    @Test
+    func keepsP256WhenAddingADeviceSignerToAnExistingStellarWallet() async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        storage.supportedMLDSAAlgorithms = [.mlDSA65, .mlDSA87]
+        let service = DeviceSignerService(
+            smartWalletService: walletService,
+            chainType: .stellar,
+            chainName: "stellar",
+            address: walletAddress
+        )
+
+        try await service.register(
+            storage: storage,
+            approver: RecoveryApprover(signer: MockSigner(), locator: nil)
+        )
+
+        let publicKeyBase64 = try #require(await storage.getKey(address: walletAddress))
+        #expect(Data(base64Encoded: publicKeyBase64)?.count == 65)
+    }
 }

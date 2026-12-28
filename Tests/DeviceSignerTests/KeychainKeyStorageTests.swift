@@ -37,6 +37,20 @@ struct KeychainKeyStorageTests {
         #expect(await storage.getKey(address: address) == publicKey)
     }
 
+    @Test func createsMapsAndSignsWithAP256KeyFromTheAllowedKeyTypes() async throws {
+        let storage = KeychainKeyStorage.inMemory(store)
+
+        let key = try await storage.generateKey(address: nil, allowing: [.mlDSA65, .p256])
+        try await storage.mapAddressToKey(address: address, publicKeyBase64: key.publicKeyBase64)
+        let signature = try await storage.sign(message: message, address: address)
+
+        #expect(key.algorithm == .p256)
+        #expect(signature.algorithm == .p256)
+        #expect(P256SignatureCheck.verifies(
+            signatureBase64: signature.base64, publicKeyBase64: key.publicKeyBase64, messageBase64: message
+        ))
+    }
+
     @Test func reportsKeyNotFoundWhenTheStoreHoldsNoKey() async {
         let storage = KeychainKeyStorage.inMemory(store)
 

@@ -164,10 +164,13 @@ docs:
 		-derivedDataPath $(DOCC_BUILD_DIR) \
 		-skipPackagePluginValidation \
 		OTHER_DOCC_FLAGS="--fallback-display-name CrossmintSDK --fallback-bundle-identifier com.crossmint.sdk --fallback-bundle-version 1")
-	@archive="$(DOCC_BUILD_DIR)/Build/Products/Debug-iphonesimulator/CrossmintClient.doccarchive"; \
-	if [ ! -d "$$archive" ]; then echo "Error: $$archive not found"; exit 1; fi; \
-	echo "Generating MDX files from $$archive..."; \
-	python3 scripts/docc-to-markdown.py "$$archive" --sources "$$(dirname "$$archive")"/*.doccarchive --output $(DOCS_OUTPUT)
+	@products="$(DOCC_BUILD_DIR)/Build/Products/Debug-iphonesimulator"; \
+	archives="$$products/CrossmintClient.doccarchive $$products/DeviceSigner.doccarchive"; \
+	for archive in $$archives; do \
+		if [ ! -d "$$archive" ]; then echo "Error: $$archive not found"; exit 1; fi; \
+	done; \
+	echo "Generating MDX files from $$archives..."; \
+	python3 scripts/docc-to-markdown.py $$archives --sources "$$products"/*.doccarchive --output $(DOCS_OUTPUT)
 
 # ==========================================
 # Demo run targets

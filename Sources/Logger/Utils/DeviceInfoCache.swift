@@ -14,7 +14,6 @@ import CoreTelephony
 
 struct DeviceInfoCache: Sendable {
     var model: String?
-    var deviceName: String?
     var brand: String?
     var osName: String?
     var osVersion: String?
@@ -31,11 +30,6 @@ struct DeviceInfoCache: Sendable {
     @MainActor
     private static func getDeviceModel() -> String {
         UIDevice.current.model
-    }
-
-    @MainActor
-    private static func getDeviceName() -> String {
-        UIDevice.current.name
     }
 
     @MainActor
@@ -141,13 +135,12 @@ struct DeviceInfoCache: Sendable {
         let networkType = getNetworkConnectionType()
         let cellularTech = networkType == "cellular" ? getCellularTechnology() : nil
 
-        let (model, deviceName, osName, osVersion) = await MainActor.run {
-            (getDeviceModel(), getDeviceName(), getOSName(), getOSVersion())
+        let (model, osName, osVersion) = await MainActor.run {
+            (getDeviceModel(), getOSName(), getOSVersion())
         }
 
         return DeviceInfoCache(
             model: model,
-            deviceName: deviceName,
             brand: "Apple",
             osName: osName,
             osVersion: osVersion,
@@ -167,7 +160,6 @@ struct DeviceInfoCache: Sendable {
 
         return DeviceInfoCache(
             model: "macOS",
-            deviceName: ProcessInfo.processInfo.hostName,
             brand: "Apple",
             osName: "macOS",
             osVersion: ProcessInfo.processInfo.operatingSystemVersionString,

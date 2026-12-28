@@ -69,7 +69,10 @@ struct SignerPicker: View {
         if let quorum = option.choice.quorum {
             return "\(SignerRow.typeLabel(for: option.locator)) (Quorum \(SignerRow.shortValue(for: quorum)))"
         }
-        guard option.isRecovery else { return SignerRow.subtitle(for: option.locator, name: option.name) }
+        guard option.isRecovery else {
+            let subtitle = SignerRow.subtitle(for: option.locator, name: option.name)
+            return SignerRow.keyType(for: option.locator).map { "\($0) · \(subtitle)" } ?? subtitle
+        }
         guard option.name == nil else {
             return "\(SignerRow.subtitle(for: option.locator, name: option.name)) (Recovery)"
         }

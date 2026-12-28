@@ -475,6 +475,9 @@ public enum LogEvents {
     /// Provider rejected the device signer at creation; retrying once without it
     public static let walletCreateDeviceSignerUnsupportedRetry = "wallet.create.deviceSigner.unsupportedRetry"
 
+    /// The device could not make an ML-DSA-87 key, or Crossmint rejected it; using a P-256 key instead
+    public static let walletCreateDeviceSignerKeyTypeFallback = "wallet.create.deviceSigner.keyTypeFallback"
+
     // MARK: - addSigner Events
 
     /// Starting addSigner
