@@ -29,11 +29,11 @@ public enum WalletError: CrossmintError {
     case recoveryConfigRejected(code: RecoveryConfigCode, message: String)
     /// The signer is a member of more than one quorum. Name the quorum with the `signer` parameter.
     case quorumSelectionAmbiguous(quorums: [SignerLocator])
-    /// Face ID or Touch ID blocked the creation of a device signer key.
+    /// This device could not create a device signer key.
     ///
     /// The associated error tells why, for example ``DeviceSignerError/biometricNotEnrolled``.
-    /// Until the cause is fixed, use another signer of the wallet.
-    case deviceSignerBiometrics(DeviceSignerError)
+    /// Until the cause is fixed, transactions and signatures use the other signers of the wallet.
+    case deviceSignerKeyCreationFailed(DeviceSignerError)
 
     /// The reason the SDK or Crossmint rejected a recovery method list.
     public enum RecoveryConfigCode: String, Sendable {
@@ -106,7 +106,7 @@ public enum WalletError: CrossmintError {
         case .deviceSignerKeyTypeNotSupported: "DEVICE_SIGNER_KEY_TYPE_NOT_SUPPORTED"
         case .recoveryConfigRejected(let code, _): code.rawValue
         case .quorumSelectionAmbiguous: "QUORUM_SELECTION_AMBIGUOUS"
-        case .deviceSignerBiometrics(let error): error.code
+        case .deviceSignerKeyCreationFailed(let error): error.code
         }
     }
 
@@ -141,7 +141,7 @@ public enum WalletError: CrossmintError {
             message
         case .quorumSelectionAmbiguous(let quorums):
             "The signer is a member of these quorums: \(quorums.map(\.value).joined(separator: ", "))"
-        case .deviceSignerBiometrics(let error):
+        case .deviceSignerKeyCreationFailed(let error):
             error.message
         }
     }
@@ -168,7 +168,7 @@ public enum WalletError: CrossmintError {
             code.recoverySuggestion
         case .quorumSelectionAmbiguous:
             "Pass the quorum to act for as signer."
-        case .deviceSignerBiometrics(let error):
+        case .deviceSignerKeyCreationFailed(let error):
             error.recoverySuggestion
         default:
             nil
@@ -178,7 +178,7 @@ public enum WalletError: CrossmintError {
     public var underlyingError: Swift.Error? {
         switch self {
         case .serviceError(let error): error
-        case .deviceSignerBiometrics(let error): error
+        case .deviceSignerKeyCreationFailed(let error): error
         default: nil
         }
     }

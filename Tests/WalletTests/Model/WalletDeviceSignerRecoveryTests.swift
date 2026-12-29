@@ -131,8 +131,10 @@ struct WalletDeviceSignerRecoveryTests {
         #expect(await wallet.needsRecovery())
     }
 
-    @Test(arguments: [DeviceSignerError.biometricUnavailable, .biometricNotEnrolled, .invalidBiometricPolicy])
-    func reportsWhyBiometricsStoppedTheNewDeviceKey(error: DeviceSignerError) async throws {
+    @Test(arguments: [
+        DeviceSignerError.biometricUnavailable, .biometricNotEnrolled, .invalidBiometricPolicy, .keyGenerationFailed
+    ])
+    func reportsWhyThisDeviceCouldNotCreateTheNewKey(error: DeviceSignerError) async throws {
         let walletService = MockSmartWalletService()
         let storage = MockDeviceSignerKeyStorage()
         let wallet = try makeSolanaWallet(walletService: walletService, storage: storage)
@@ -141,7 +143,7 @@ struct WalletDeviceSignerRecoveryTests {
         await #expect {
             try await wallet.recover()
         } throws: { thrown in
-            guard case .deviceSignerBiometrics(let reported) = thrown as? WalletError else { return false }
+            guard case .deviceSignerKeyCreationFailed(let reported) = thrown as? WalletError else { return false }
             return reported == error
         }
     }

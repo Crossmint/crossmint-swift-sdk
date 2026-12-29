@@ -390,8 +390,11 @@ extension Wallet {
 
     internal func preAuthIfNeeded() async throws(WalletError) {
         await signerInitializationTask?.value
-        if _needsRecovery {
+        guard _needsRecovery else { return }
+        do throws(WalletError) {
             try await recover()
+        } catch .deviceSignerKeyCreationFailed(let error) {
+            Logger.smartWallet.warning(LogEvents.walletRecoverDeviceKeyUnavailable, attributes: ["error": "\(error)"])
         }
     }
 
