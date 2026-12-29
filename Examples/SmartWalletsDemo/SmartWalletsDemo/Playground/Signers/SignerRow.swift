@@ -3,6 +3,7 @@
 //  SmartWalletsDemo
 //
 
+import CrossmintClient
 import SwiftUI
 
 struct SignerRow: View {
@@ -26,6 +27,11 @@ struct SignerRow: View {
         if locator.hasPrefix("server:") { return "Server" }
         if locator.hasPrefix("quorum:") { return "Quorum" }
         return "Unknown"
+    }
+
+    static func keyType(for locator: String) -> String? {
+        guard locator.hasPrefix("device:") else { return nil }
+        return DevicePublicKey(publicKeyBase64: value(for: locator)) != nil ? "P-256" : "ML-DSA-87"
     }
 
     static func icon(for locator: String) -> String {
@@ -71,13 +77,26 @@ struct SignerRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label(Self.title(for: locator, name: name), systemImage: Self.icon(for: locator))
                     .font(.headline)
-                Text(Self.subtitle(for: locator, name: name))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .accessibilityLabel(locator)
-                    .accessibilityIdentifier(index.map { "\(idPrefix)-\($0)-locator" } ?? "")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if let keyType = Self.keyType(for: locator) {
+                        Text(keyType)
+                            .font(.caption2.monospaced().weight(.semibold))
+                            .foregroundStyle(.tint)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.tint.opacity(0.12), in: Capsule())
+                            .fixedSize()
+                            .accessibilityLabel("Key type \(keyType)")
+                            .accessibilityIdentifier(index.map { "\(idPrefix)-\($0)-key-type" } ?? "")
+                    }
+                    Text(Self.subtitle(for: locator, name: name))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityLabel(locator)
+                        .accessibilityIdentifier(index.map { "\(idPrefix)-\($0)-locator" } ?? "")
+                }
             }
             Spacer()
             if let status {
@@ -101,5 +120,22 @@ struct SignerRow: View {
                     .accessibilityIdentifier(index.map { "\(idPrefix)-\($0)-remove" } ?? "")
             }
         }
+    }
+}
+
+#Preview {
+    List {
+        SignerRow(
+            locator: "device:BE+LEWcNuj/i7t5E7YKKj+/FRpn0Oztq6HWr+icLnXQtcaeQddDXFC6ytaLN9nYdiNMruGQ1QiKRA/iqaVr41as=",
+            name: "iPhone (iOS)",
+            status: "active",
+            onSelect: {}
+        )
+        SignerRow(
+            locator: "device:n4bQgYhMfWWaL+qgxVrQFaO/TIllmKrfbW3pt+6WM0Y=",
+            name: "iPhone (iOS)",
+            status: "active",
+            onSelect: {}
+        )
     }
 }

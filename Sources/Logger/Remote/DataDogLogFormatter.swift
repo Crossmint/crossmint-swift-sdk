@@ -42,7 +42,6 @@ struct DataDogLogFormatter: Sendable {
                 "build": deviceInfo.osBuild
             ]),
             "device": Self.nonEmptyObject([
-                "name": deviceInfo.deviceName,
                 "model": deviceInfo.model,
                 "brand": deviceInfo.brand,
                 "architecture": deviceInfo.architecture

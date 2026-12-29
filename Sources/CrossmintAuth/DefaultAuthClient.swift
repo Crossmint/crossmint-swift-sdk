@@ -34,10 +34,7 @@ public actor DefaultAuthClient: AuthClient {
         guard let email = pendingEmailsByRequestId[requestId] else {
             throw AuthError.generic("No pending OTP for the provided requestId")
         }
-        let tokenResponse = try await authService.validateToken(
-            ValidateTokenRequest(email: email, token: code, emailID: requestId)
-        )
-        let session = try await authManager.establishSession(oneTimeSecret: tokenResponse.oneTimeSecret)
+        let session = try await authManager.establishSession(email: email, code: code, emailId: requestId)
         pendingEmailsByRequestId.removeValue(forKey: requestId)
         return AuthSession(jwt: session.jwt, user: AuthUser(email: session.email))
     }
