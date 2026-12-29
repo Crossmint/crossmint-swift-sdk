@@ -78,7 +78,7 @@ To sign transactions with email or phone, add `.crossmintNonCustodialSigner()` t
 
 Open `Crossmint SDK.xcworkspace`. To run the demo app, set `crossmintApiKey` in `Examples/SmartWalletsDemo/SmartWalletsDemo/Login/CrossmintAuthManager.swift`.
 
-Run `make test` for the unit tests and `make lint` for SwiftLint. Run `make install-hooks` once to lint before each push. `swift test` fails on a Mac because the package supports only iOS.
+Run `make test` for the unit tests and `make lint` for SwiftLint. `swift test` fails on a Mac because the package supports only iOS.
 
 ## Support
 
