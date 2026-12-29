@@ -27,6 +27,21 @@ private func makeSolanaWallet(
     )
 }
 
+private func makeEVMWallet(
+    walletService: MockSmartWalletService,
+    storage: MockDeviceSignerKeyStorage
+) throws -> EVMWallet {
+    let baseModel: WalletApiModel = try GetFromFile.getModelFrom(fileName: "WalletEVMApiKey", bundle: Bundle.module)
+    walletService.getWalletResult = baseModel
+    return try EVMWallet(
+        smartWalletService: walletService,
+        signer: MockSigner(),
+        baseModel: baseModel,
+        evmChain: .polygon,
+        deviceSignerKeyStorage: storage
+    )
+}
+
 @Suite("Wallet Device Signer Recovery", .tags(.unit))
 struct WalletDeviceSignerRecoveryTests {
     @Test func dropsThePendingKeyOnceCrossmintCancelledItsRegistration() async throws {
@@ -129,6 +144,32 @@ struct WalletDeviceSignerRecoveryTests {
             guard case .deviceSignerBiometrics(let reported) = thrown as? WalletError else { return false }
             return reported == error
         }
+    }
+
+    @Test(arguments: [DeviceSignerError.biometricNotEnrolled, .keyGenerationFailed])
+    func sendsWithTheRecoverySignerWhenThisDeviceCannotCreateAKey(error: DeviceSignerError) async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        storage.generateKeyError = error
+        let wallet = try makeEVMWallet(walletService: walletService, storage: storage)
+
+        _ = try? await wallet.send(wallet.address, "polygon:usdc", 1)
+
+        let request = try #require(walletService.transferTokenLastRequest)
+        #expect(request.signer == nil)
+        #expect(await wallet.needsRecovery())
+    }
+
+    @Test func stopsTheSendWhenTheNewDeviceKeyCannotBeRegistered() async throws {
+        let walletService = MockSmartWalletService()
+        walletService.addSignerError = .walletGeneric("registration exploded")
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeEVMWallet(walletService: walletService, storage: storage)
+
+        await #expect(throws: TransactionError.self) {
+            try await wallet.send(wallet.address, "polygon:usdc", 1)
+        }
+        #expect(walletService.transferTokenCallCount == 0)
     }
 
     @Test(arguments: [
