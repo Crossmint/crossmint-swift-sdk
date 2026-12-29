@@ -5,7 +5,7 @@ import Security
 
 package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sendable {
     package private(set) var items: [String: KeychainItem] = [:]
-    private var protectedTags: Set<String> = []
+    package private(set) var accessControls: [String: SecAccessControl] = [:]
     private var invalidatedTags: Set<String> = []
     private var corruptedItems: [String: KeychainItem] = [:]
     package var saveError: DeviceSignerError?
@@ -38,18 +38,14 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     }
 
     package func invalidateProtectedItems() {
-        invalidatedTags.formUnion(protectedTags)
+        invalidatedTags.formUnion(accessControls.keys)
     }
 
     package func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
         if let saveError { throw saveError }
         items[tag] = item
         invalidatedTags.remove(tag)
-        if accessControl == nil {
-            protectedTags.remove(tag)
-        } else {
-            protectedTags.insert(tag)
-        }
+        accessControls[tag] = accessControl
     }
 
     package func record(tag: String) -> DeviceKeyRecord? {
@@ -58,7 +54,7 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
     package func load(tag: String, context: LAContext?) -> KeychainItem? {
         guard !locked, let item = items[tag] else { return nil }
-        if protectedTags.contains(tag), context == nil || invalidatedTags.contains(tag) { return nil }
+        if accessControls[tag] != nil, context == nil || invalidatedTags.contains(tag) { return nil }
         return item
     }
 
@@ -68,9 +64,7 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
         guard items[newTag] == nil else { throw DeviceSignerError.storageError(errSecDuplicateItem) }
         items[oldTag] = nil
         items[newTag] = item
-        if protectedTags.remove(oldTag) != nil {
-            protectedTags.insert(newTag)
-        }
+        accessControls[newTag] = accessControls.removeValue(forKey: oldTag)
         if invalidatedTags.remove(oldTag) != nil {
             invalidatedTags.insert(newTag)
         }
@@ -79,7 +73,7 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     package func delete(tag: String) throws(DeviceSignerError) {
         if let deleteError { throw deleteError }
         items[tag] = nil
-        protectedTags.remove(tag)
+        accessControls[tag] = nil
         invalidatedTags.remove(tag)
     }
 

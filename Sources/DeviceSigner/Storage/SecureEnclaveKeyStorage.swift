@@ -82,7 +82,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     private func generateP256Key(address: String?, protection: KeyProtection) throws(DeviceSignerError) -> String {
-        let access = try makeAccessControl(for: protection)
+        let access = try protection.accessControl(adding: .privateKeyUsage)
         let key: SecureEnclave.P256.Signing.PrivateKey
         do {
             key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
@@ -107,11 +107,15 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         protection: KeyProtection
     ) throws(DeviceSignerError) -> String {
         if protection.requiresBiometrics {
-            _ = try SecureEnclaveMLDSA.generate(level, accessControl: makeAccessControl(for: .none), signsProbe: true)
+            _ = try SecureEnclaveMLDSA.generate(
+                level,
+                accessControl: KeyProtection.none.accessControl(adding: .privateKeyUsage),
+                signsProbe: true
+            )
         }
         let key = try SecureEnclaveMLDSA.generate(
             level,
-            accessControl: makeAccessControl(for: protection),
+            accessControl: protection.accessControl(adding: .privateKeyUsage),
             signsProbe: !protection.requiresBiometrics
         )
         let publicKeyBase64 = key.publicKey.base64EncodedString()
@@ -271,21 +275,6 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         } catch {
             return nil
         }
-    }
-
-    private func makeAccessControl(for protection: KeyProtection) throws(DeviceSignerError) -> SecAccessControl {
-        let flags: SecAccessControlCreateFlags = protection.requiresBiometrics
-            ? [.privateKeyUsage, .biometryCurrentSet]
-            : [.privateKeyUsage]
-        guard let accessControl = SecAccessControlCreateWithFlags(
-            nil,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            flags,
-            nil
-        ) else {
-            throw DeviceSignerError.keyGenerationFailed
-        }
-        return accessControl
     }
 
 }
