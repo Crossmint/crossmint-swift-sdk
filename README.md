@@ -53,13 +53,13 @@ Add the `CrossmintClientSDK` product to your app target.
 import CrossmintClient
 
 // Call once, when the app starts
-CrossmintSDK.configure(apiKey: "<YOUR_CLIENT_API_KEY>")
+CrossmintSDK.configure(apiKey: "<YOUR_STAGING_CLIENT_API_KEY>")
 
 // Use the JWT from your authentication provider
 await CrossmintSDK.shared.setJWT(jwt)
 
 let wallet = try await CrossmintSDK.shared.crossmintWallets.createWallet(
-    chain: EVMChain.baseSepolia,
+    chain: EVMChain.baseSepolia, // With a production key, use a mainnet chain such as .base
     recoveryMethods: [.email("user@example.com")]
 )
 ```
