@@ -1,16 +1,88 @@
-## Crossmint Swift SDK
+<div align="center">
+  <a href="https://www.crossmint.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="images/crossmint-logo-dark.svg">
+      <img src="images/crossmint-logo-light.svg" alt="Crossmint" width="320">
+    </picture>
+  </a>
 
-### First Steps
-Once the project is cloned, it's ready to be opened with Xcode. To do this, simply double-click the `Crossmint SDK.xcworkspace` file. This will open the SDK along with a small companion demo app that can be used as a test bed.
-The app will start out of the box, but it will start showing error dialogs as soon as the API is used. To fix that, we need to add a couple of environment variables: `CROSSMINT_API_KEY` and `CROSSMINT_WHITELISTED_DOMAIN`. 
+  <h1>Crossmint Swift SDK</h1>
 
-Take a look at the following screenshot to see a valid configuration. (As you can see, there is another environment variable that it's used to show all the network logs in Xcode)
+  <p>
+    Create and manage Crossmint wallets in your iOS app, on EVM chains, Solana and Stellar.
+    <br />
+    <br />
+    <a href="https://docs.crossmint.com/wallets/quickstarts/swift">Docs</a>
+    ·
+    <a href="Examples/SmartWalletsDemo">Demo App</a>
+    ·
+    <a href="https://github.com/Crossmint/crossmint-swift-sdk/releases">Releases</a>
+    ·
+    <a href="https://github.com/Crossmint/crossmint-swift-sdk/issues">Issues</a>
+  </p>
 
-[![Xcode screenshot showing the scheme configuration](/images/crossmint-demo-environment-setup.png)
+  <p>
+    <a href="https://github.com/Crossmint/crossmint-swift-sdk/releases"><img src="https://img.shields.io/github/v/release/Crossmint/crossmint-swift-sdk?color=00C768" alt="Latest release"></a>
+    <img src="https://img.shields.io/badge/iOS-15%2B-00C768" alt="iOS 15 or later">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-00C768" alt="Apache 2.0 license"></a>
+  </p>
+</div>
 
-### How to Run Tests
-Run the unit suite with `make test`. It builds for the iOS simulator through `xcodebuild`, which is what CI runs.
+To add the Crossmint checkout to your app, use the [Crossmint Checkout SDK for Swift](https://github.com/Crossmint/crossmint-checkout-swift).
 
-`swift test` does not work on a Mac host: the package declares only iOS, so a host build takes SwiftPM's default macOS 10.13 minimum, below the macOS 12 that `SwiftLintBuildToolPlugin` requires. `PasskeyDelegate` also uses `UIApplication` without a platform guard (the other UIKit uses are already behind `#if canImport(UIKit)`). Both need changes before `swift test` could run (tracked as QA-112).
+## Requirements
 
-Other targets: `make integration-test` runs the real-API flows (needs `TEST_RUNNER_PREVIEW_CK_KEY`), `make lint` runs SwiftLint.
+- iOS 15 or later
+- Xcode 16 or later
+- A [client API key](https://docs.crossmint.com/introduction/platform/api-keys/client-side), which starts with `ck_`. Never put a server key (`sk_`) in an app.
+
+## Installation
+
+In Xcode, select File > Add Package Dependencies and enter this URL:
+
+```
+https://github.com/Crossmint/crossmint-swift-sdk
+```
+
+Add the `CrossmintClientSDK` product to your app target.
+
+## Quickstart
+
+```swift
+import CrossmintClient
+
+// Call once, when the app starts
+CrossmintSDK.configure(apiKey: "<YOUR_CLIENT_API_KEY>")
+
+// Use the JWT from your authentication provider
+await CrossmintSDK.shared.setJWT(jwt)
+
+let wallet = try await CrossmintSDK.shared.crossmintWallets.createWallet(
+    chain: EVMChain.baseSepolia,
+    recoveryMethods: [.email("user@example.com")]
+)
+```
+
+To sign transactions with email or phone, add `.crossmintNonCustodialSigner()` to your root view. The [full quickstart](https://docs.crossmint.com/wallets/quickstarts/swift) covers this, sign-in and sending tokens.
+
+## Documentation
+
+- [Use your own authentication provider](https://docs.crossmint.com/wallets/guides/bring-your-own-auth)
+- [Add signers to a wallet](https://docs.crossmint.com/wallets/guides/signers/add-signers)
+- [Transfer tokens](https://docs.crossmint.com/wallets/guides/transfer-tokens)
+- [Supported chains](https://docs.crossmint.com/introduction/supported-chains)
+- [Swift API reference](https://docs.crossmint.com/sdk-reference/wallets/swift/classes/wallet)
+
+## Development
+
+Open `Crossmint SDK.xcworkspace`. To run the demo app, set `crossmintApiKey` in `Examples/SmartWalletsDemo/SmartWalletsDemo/Login/CrossmintAuthManager.swift`.
+
+Run `make test` for the unit tests and `make lint` for SwiftLint. `swift test` fails on a Mac because the package supports only iOS.
+
+## Support
+
+Open an [issue](https://github.com/Crossmint/crossmint-swift-sdk/issues) or [contact the Crossmint team](https://www.crossmint.com/contact).
+
+## License
+
+[Apache 2.0](LICENSE)
