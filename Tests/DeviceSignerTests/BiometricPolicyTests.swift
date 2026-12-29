@@ -115,12 +115,13 @@ struct BiometricPolicyTests {
         #expect(verifies(second, publicKey))
     }
 
-    @Test func savesAProtectedKeyThatOnlyTheCurrentBiometricsUnlock() async throws {
+    @Test(arguments: [BiometricPolicy.always, .session(biometricExpirationTime: 60)])
+    func savesAProtectedKeyThatOnlyTheCurrentBiometricsUnlock(policy: BiometricPolicy) async throws {
         let currentBiometricsOnly = try #require(
             SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .biometryCurrentSet, nil)
         )
 
-        _ = try await storage(.always).generateKey(address: address)
+        _ = try await storage(policy).generateKey(address: address)
 
         let saved = try #require(store.accessControls[walletTag])
         #expect(CFEqual(saved, currentBiometricsOnly))
