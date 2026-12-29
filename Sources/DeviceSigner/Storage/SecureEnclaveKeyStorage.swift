@@ -184,7 +184,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
                 )
                 return DeviceKeySignature(base64: raw.base64EncodedString(), algorithm: record.algorithm)
             } catch {
-                throw keychain.failure(error, of: unlocked)
+                throw await keychain.failure(error, of: unlocked)
             }
         }
     }
@@ -206,7 +206,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
                 authenticationContext: unlocked.context
             )
         } catch {
-            throw keychain.failure(
+            throw await keychain.failure(
                 .signingFailed(operation: "Secure Enclave key reconstruction", underlyingError: error),
                 of: unlocked
             )
@@ -216,7 +216,7 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         do {
             ecdsaSignature = try key.signature(for: messageData)
         } catch {
-            throw keychain.failure(
+            throw await keychain.failure(
                 .signingFailed(operation: "Secure Enclave signature", underlyingError: error),
                 of: unlocked
             )
@@ -227,7 +227,9 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
     }
 
     public func deleteKey(address: String) async throws(DeviceSignerError) {
-        try keychain.delete(tag: "\(walletKeyPrefix)\(address)")
+        let tag = "\(walletKeyPrefix)\(address)"
+        try keychain.delete(tag: tag)
+        await keychain.endSession(tag: tag)
     }
 
     public func deletePendingKey(publicKeyBase64: String) async throws(DeviceSignerError) {
