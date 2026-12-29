@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Security
 import Testing
 import TestsUtils
 @testable import DeviceSigner
@@ -59,6 +60,8 @@ struct BiometricPolicyTests {
         )
     }
 
+    private var walletTag: String { InMemoryKeychainItemStore.walletTag(address: address) }
+
     private func storage(_ policy: BiometricPolicy) -> KeychainKeyStorage {
         .inMemory(store, biometricPolicy: policy, authenticator: authenticator, sessions: sessions)
     }
@@ -110,6 +113,24 @@ struct BiometricPolicyTests {
         #expect(authenticator.prompts == prompts)
         #expect(verifies(first, publicKey))
         #expect(verifies(second, publicKey))
+    }
+
+    @Test func savesAProtectedKeyThatOnlyTheCurrentBiometricsUnlock() async throws {
+        let currentBiometricsOnly = try #require(
+            SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .biometryCurrentSet, nil)
+        )
+
+        _ = try await storage(.always).generateKey(address: address)
+
+        let saved = try #require(store.accessControls[walletTag])
+        #expect(CFEqual(saved, currentBiometricsOnly))
+    }
+
+    @Test func savesAnUnprotectedKeyWithoutABiometricLock() async throws {
+        _ = try await storage(.none).generateKey(address: address)
+
+        #expect(store.tags == [walletTag])
+        #expect(store.accessControls[walletTag] == nil)
     }
 
     @Test func findsAProtectedKeyWithoutAPrompt() async throws {
@@ -298,7 +319,7 @@ struct BiometricPolicyTests {
 
     @Test func reportsAFailedSignatureForAProtectedKeyThatCannotBeRebuilt() async throws {
         let storage = try await storageWithKey(.always)
-        store.corrupt(tag: InMemoryKeychainItemStore.walletTag(address: address))
+        store.corrupt(tag: walletTag)
 
         await #expect { try await sign(storage) } throws: { error in
             guard case .signingFailed = error as? DeviceSignerError else { return false }
@@ -342,7 +363,7 @@ struct BiometricPolicyTests {
     #if targetEnvironment(simulator)
     @Test func findsAProtectedSecureEnclaveKeyWithoutUsingIt() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store, biometricPolicy: .always, authenticator: authenticator)
-        try saveEnclaveKey(tag: InMemoryKeychainItemStore.walletTag(address: address))
+        try saveEnclaveKey(tag: walletTag)
 
         #expect(await storage.getKey(address: address) == "BAAA")
         #expect(storage.hasKey(publicKeyBase64: "BAAA"))

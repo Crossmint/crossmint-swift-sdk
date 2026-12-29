@@ -8,6 +8,7 @@
 import Foundation
 import LocalAuthentication
 import OSLog
+import Security
 
 private let logger = Logger(subsystem: "com.crossmint.devicesigner", category: "Biometrics")
 
@@ -29,6 +30,18 @@ enum KeyProtection {
                 biometrics: .init(publicKey: publicKey, sessionDuration: sessionDuration, enrollment: enrollment)
             )
         }
+    }
+
+    func accessControl(adding flags: SecAccessControlCreateFlags = []) throws(DeviceSignerError) -> SecAccessControl {
+        guard let accessControl = SecAccessControlCreateWithFlags(
+            nil,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            requiresBiometrics ? flags.union(.biometryCurrentSet) : flags,
+            nil
+        ) else {
+            throw DeviceSignerError.keyGenerationFailed
+        }
+        return accessControl
     }
 }
 
