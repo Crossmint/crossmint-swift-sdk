@@ -38,7 +38,7 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
 
     public func generateKey(address: String?) async throws(DeviceSignerError) -> String {
         let protection = try keychain.protection(for: biometricPolicy)
-        let accessControl = try makeAccessControl(for: protection)
+        let accessControl = try protection.requiresBiometrics ? protection.accessControl() : nil
         let key = P256.Signing.PrivateKey()
         let publicKeyBase64 = uncompressedPublicKey(from: key.publicKey.rawRepresentation)
 
@@ -133,19 +133,6 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
     private func publicKeyBase64(of item: KeychainItem) -> String? {
         guard let key = try? P256.Signing.PrivateKey(rawRepresentation: item.data) else { return nil }
         return uncompressedPublicKey(from: key.publicKey.rawRepresentation)
-    }
-
-    private func makeAccessControl(for protection: KeyProtection) throws(DeviceSignerError) -> SecAccessControl? {
-        guard protection.requiresBiometrics else { return nil }
-        guard let accessControl = SecAccessControlCreateWithFlags(
-            nil,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            .biometryCurrentSet,
-            nil
-        ) else {
-            throw DeviceSignerError.keyGenerationFailed
-        }
-        return accessControl
     }
 
 }
