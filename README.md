@@ -59,7 +59,7 @@ CrossmintSDK.configure(apiKey: "<YOUR_STAGING_CLIENT_API_KEY>")
 await CrossmintSDK.shared.setJWT(jwt)
 
 let wallet = try await CrossmintSDK.shared.crossmintWallets.createWallet(
-    chain: EVMChain.baseSepolia, // With a production key, use a mainnet chain such as .base
+    chain: EVMChain.baseSepolia,
     recoveryMethods: [.email("user@example.com")]
 )
 ```
