@@ -28,7 +28,8 @@
   </p>
 </div>
 
-To add the Crossmint checkout to your app, use the [Crossmint Checkout SDK for Swift](https://github.com/Crossmint/crossmint-checkout-swift).
+> [!NOTE]
+> To add the Crossmint checkout to your app, use the [Crossmint Checkout SDK for Swift](https://github.com/Crossmint/crossmint-checkout-swift).
 
 ## Requirements
 
