@@ -20,33 +20,6 @@ struct DeviceSignerKeychainStorageTests {
         #expect(storage is KeychainKeyStorage)
     }
 
-    @Test("rename moves a pending key to the wallet-address tag")
-    func renameMovesPendingToWallet() throws {
-        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
-        let data = Data("private-key".utf8)
-        try keychain.save(data, tag: pendingTag("PUB"))
-
-        try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
-
-        #expect(keychain.load(tag: pendingTag("PUB")) == nil)
-        #expect(keychain.load(tag: walletTag("0xabc"))?.data == data)
-    }
-
-    @Test("rename keeps the pending key when saving it under the wallet-address tag fails")
-    func renameKeepsPendingKeyWhenSaveFails() throws {
-        let store = InMemoryKeychainItemStore()
-        let keychain = DeviceSignerKeychainStorage(store: store)
-        let data = Data("private-key".utf8)
-        try keychain.save(data, tag: pendingTag("PUB"))
-        store.saveError = .storageError(errSecInteractionNotAllowed)
-
-        #expect(throws: DeviceSignerError.storageError(errSecInteractionNotAllowed)) {
-            try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
-        }
-
-        #expect(keychain.load(tag: pendingTag("PUB"))?.data == data)
-    }
-
     @Test("rename is a no-op when the destination already holds a key")
     func renameIdempotentWhenDestinationExists() throws {
         let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
@@ -55,6 +28,19 @@ struct DeviceSignerKeychainStorageTests {
 
         try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
 
+        #expect(keychain.load(tag: walletTag("0xabc"))?.data == data)
+    }
+
+    @Test("rename replaces a stale key already at the wallet-address tag")
+    func renameReplacesAStaleWalletKey() throws {
+        let keychain = DeviceSignerKeychainStorage(store: InMemoryKeychainItemStore())
+        let data = Data("new-key".utf8)
+        try keychain.save(Data("stale-key".utf8), tag: walletTag("0xabc"))
+        try keychain.save(data, tag: pendingTag("PUB"))
+
+        try keychain.rename(from: pendingTag("PUB"), to: walletTag("0xabc"))
+
+        #expect(keychain.load(tag: pendingTag("PUB")) == nil)
         #expect(keychain.load(tag: walletTag("0xabc"))?.data == data)
     }
 

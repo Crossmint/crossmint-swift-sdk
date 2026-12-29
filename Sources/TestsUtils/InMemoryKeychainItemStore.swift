@@ -24,7 +24,8 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
     /// Keeps the item but makes its bytes unusable as a key, as after a restore from backup.
     package func corrupt(tag: String) {
-        items[tag] = KeychainItem(data: Data(repeating: 0xff, count: 8), algorithm: items[tag]?.algorithm ?? .p256)
+        guard let item = items[tag] else { return }
+        items[tag] = KeychainItem(data: Data(repeating: 0xff, count: 8), record: item.record)
     }
 
     package func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
@@ -32,8 +33,20 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
         items[tag] = item
     }
 
-    package func load(tag: String, prompt: String?, authContext: LAContext?) -> KeychainItem? {
+    package func record(tag: String) -> DeviceKeyRecord? {
+        locked ? nil : items[tag]?.record
+    }
+
+    package func load(tag: String, context: LAContext?) -> KeychainItem? {
         locked ? nil : items[tag]
+    }
+
+    package func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
+        if let saveError { throw saveError }
+        guard let item = items[oldTag] else { throw DeviceSignerError.storageError(errSecItemNotFound) }
+        guard items[newTag] == nil else { throw DeviceSignerError.storageError(errSecDuplicateItem) }
+        items[oldTag] = nil
+        items[newTag] = item
     }
 
     package func delete(tag: String) throws(DeviceSignerError) {
