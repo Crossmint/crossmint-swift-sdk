@@ -19,8 +19,8 @@ struct EmailValidationTests {
     @Test(
         "Accepts valid emails",
         arguments: [
-            "user@example.com",
-            "user+tag@example.com",
+            "user@paella.dev",
+            "user+tag@paella.dev",
             "user.name@sub.domain.org"
         ]
     )
@@ -31,9 +31,9 @@ struct EmailValidationTests {
     @Test(
         "Lowercases email",
         arguments: [
-            ("USER@EXAMPLE.COM", "user@example.com"),
+            ("USER@PAELLA.DEV", "user@paella.dev"),
             ("Test.User@Domain.Org", "test.user@domain.org"),
-            ("\tuser@example.com\n", "user@example.com"),
+            ("\tuser@paella.dev\n", "user@paella.dev"),
             ("First.Last@Gmail.com", "firstlast@gmail.com"),
             ("first.last@googlemail.com", "firstlast@gmail.com"),
             ("first.last+tag@gmail.com", "firstlast+tag@gmail.com"),

@@ -11,17 +11,17 @@ struct CrossmintAuthManagerTests {
 
     @Test func rejectsEmptyOtpCode() async {
         await #expect(throws: AuthManagerError.invalidInput("OTP code cannot be empty")) {
-            _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "")
+            _ = try await authManager.confirmEmailOtp(email: "user@paella.dev", code: "")
         }
     }
 
     @Test func rejectsWhitespaceOtpCode() async {
         await #expect(throws: AuthManagerError.invalidInput("OTP code cannot be empty")) {
-            _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "   ")
+            _ = try await authManager.confirmEmailOtp(email: "user@paella.dev", code: "   ")
         }
     }
 
-    @Test(arguments: ["not-an-email", "", "user@", "@example.com"])
+    @Test(arguments: ["not-an-email", "", "user@", "@paella.dev"])
     func rejectsAnInvalidEmailBeforeCallingTheService(email: String) async {
         let authService = MockAuthService()
         let authManager = CrossmintAuthManager(authService: authService, secureStorage: MockSecureStorage())
@@ -33,14 +33,14 @@ struct CrossmintAuthManagerTests {
     }
 
     @Test func sendsOtpToValidEmail() async throws {
-        try await authManager.sendEmailOtp(email: "user@example.com")
+        try await authManager.sendEmailOtp(email: "user@paella.dev")
     }
 
     @Test func authenticatesWithValidOtpCode() async throws {
         try await signIn(authManager)
 
         #expect(await authManager.jwt == "test-jwt")
-        #expect(await authManager.email == "user@example.com")
+        #expect(await authManager.email == "user@paella.dev")
     }
 
     @Test func logoutSignsOutLocallyWhenTheServerLogoutFails() async throws {
@@ -129,10 +129,10 @@ struct CrossmintAuthManagerTests {
         authService.refreshJWTResponse = RefreshJWTResponse(
             jwt: "new-jwt",
             refresh: .init(secret: "new-secret", expiresAt: Date().addingTimeInterval(3600)),
-            user: .init(id: "new-id", email: "new@example.com")
+            user: .init(id: "new-id", email: "new@paella.dev")
         )
-        try await authManager.sendEmailOtp(email: "new@example.com")
-        _ = try await authManager.confirmEmailOtp(email: "new@example.com", code: "123456")
+        try await authManager.sendEmailOtp(email: "new@paella.dev")
+        _ = try await authManager.confirmEmailOtp(email: "new@paella.dev", code: "123456")
         gate.release()
         _ = await oldSignIn.value
 
@@ -141,8 +141,8 @@ struct CrossmintAuthManagerTests {
     }
 
     private func signIn(_ authManager: CrossmintAuthManager) async throws {
-        try await authManager.sendEmailOtp(email: "user@example.com")
-        _ = try await authManager.confirmEmailOtp(email: "user@example.com", code: "123456")
+        try await authManager.sendEmailOtp(email: "user@paella.dev")
+        _ = try await authManager.confirmEmailOtp(email: "user@paella.dev", code: "123456")
     }
 
     private func relaunchStatus(

@@ -1,5 +1,5 @@
 {
-  "originHash" : "e76ab62b4b5e371370c53b04c4c04a9189f9d763ec2f435e9ad7aa3ea299ac60",
+  "originHash" : "6b87783c0501769f26d87ad3652f03be4156036651e61b4e8a5387052ba1f691",
   "pins" : [
     {
       "identity" : "bigint",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ekscrypto/SwiftEmailValidator",
       "state" : {
-        "revision" : "521eaed505350164ae5a3ad80457fa8639d0c3a6",
-        "version" : "1.0.4"
+        "revision" : "94fb51bf1b579624915eb37ff0d3ffc502ecd6c1",
+        "version" : "1.7.0"
       }
     },
     {
@@ -53,15 +53,6 @@
       "state" : {
         "revision" : "8545ddf4de043e6f2051c5cf204f39ef778ebf6b",
         "version" : "0.59.1"
-      }
-    },
-    {
-      "identity" : "swiftpublicsuffixlist",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/ekscrypto/SwiftPublicSuffixList.git",
-      "state" : {
-        "revision" : "fb5d8c49b6635db0587432628a87ef0615978a81",
-        "version" : "1.1.40"
       }
     }
   ],
