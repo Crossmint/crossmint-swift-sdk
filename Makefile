@@ -1,4 +1,4 @@
-.PHONY: build test lint lint-fix clean resolve open build-evm-demo run-evm-demo docs
+.PHONY: build test lint lint-fix install-hooks clean resolve open build-evm-demo run-evm-demo docs
 
 # Default task
 all: build
@@ -125,6 +125,10 @@ lint-fix:
 		echo "SwiftLint binary not found. Run 'make build' first to download dependencies."; \
 		exit 1; \
 	fi
+
+# Lint before each push
+install-hooks:
+	git config core.hooksPath .githooks
 
 # ==========================================
 # Clean and utility targets
