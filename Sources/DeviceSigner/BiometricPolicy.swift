@@ -11,6 +11,7 @@ import Foundation
 ///
 /// The storage sets the policy of a key when it creates the key.
 /// The key keeps that policy, even if you later pass a different policy to the storage.
+/// The policy applies to P-256, ML-DSA-65 and ML-DSA-87 keys. Key creation never shows a prompt.
 ///
 /// Apps that use Face ID must set `NSFaceIDUsageDescription` in their `Info.plist`.
 public enum BiometricPolicy: Sendable, Equatable {
