@@ -24,6 +24,7 @@ Wallets are chain-specific: use ``EVMWallet`` for Ethereum-compatible chains and
 - ``EVMWallet``
 - ``SolanaWallet``
 - ``WalletOptions``
+- ``WalletsConfiguration``
 - ``WalletError``
 
 ### Signing

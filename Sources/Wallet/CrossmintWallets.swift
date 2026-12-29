@@ -2,7 +2,7 @@ import CrossmintCommonTypes
 
 /// Factory for obtaining and creating Crossmint smart wallets.
 ///
-/// Obtain an instance from ``ClientSDK/crossmintWallets()`` or ``CrossmintSDK/crossmintWallets``.
+/// Obtain an instance from ``CrossmintSDK/crossmintWallets`` or ``CrossmintSDK/crossmintWallets(configuration:)``.
 /// Prefer the chain-specific overloads (e.g. ``getWallet(chain:options:)``)
 /// over the generic ones so you get a typed wallet back without an additional cast.
 ///

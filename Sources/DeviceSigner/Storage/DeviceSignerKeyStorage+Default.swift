@@ -11,13 +11,6 @@ extension DeviceSignerKeyStorage where Self == SecureEnclaveKeyStorage {
     /// It uses the Secure Enclave when the device has one, and the Keychain if not.
     ///
     /// New keys get `biometricPolicy`. Keys that already exist keep their own policy.
-    ///
-    /// ```swift
-    /// CrossmintSDK.configure(
-    ///     apiKey: apiKey,
-    ///     deviceSignerKeyStorage: .default(biometricPolicy: .session(biometricExpirationTime: 60))
-    /// )
-    /// ```
     public static func `default`(biometricPolicy: BiometricPolicy) -> DeviceSignerKeyStorage {
         let secureEnclaveStorage = SecureEnclaveKeyStorage(biometricPolicy: biometricPolicy)
         if secureEnclaveStorage.isAvailable() {

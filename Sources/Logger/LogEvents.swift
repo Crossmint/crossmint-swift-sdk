@@ -527,6 +527,9 @@ public enum LogEvents {
     /// Recover fell back to the recovery signer — the wallet's provider does not support device signers
     public static let walletRecoverDeviceSignerUnsupported = "wallet.recover.deviceSignerUnsupported"
 
+    /// This device could not create a device key, so the operation continues with the recovery signer
+    public static let walletRecoverDeviceKeyUnavailable = "wallet.recover.deviceKeyUnavailable"
+
     // MARK: - registerDeviceSigner Events
 
     /// Starting device signer registration

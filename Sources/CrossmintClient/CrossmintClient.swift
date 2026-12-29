@@ -22,7 +22,7 @@ actor CrossmintClient {
         key: String,
         authManager: CrossmintAuthManager? = nil,
         httpClient: HTTPClient = .live,
-        deviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
+        makeDeviceSignerKeyStorage: @escaping @Sendable (BiometricPolicy) -> any DeviceSignerKeyStorage
     ) throws -> ClientSDK {
         lock.lock()
         defer { lock.unlock() }
@@ -42,7 +42,7 @@ actor CrossmintClient {
                 apiKey: apiKey,
                 authManager: authManager,
                 httpClient: httpClient,
-                deviceSignerKeyStorage: deviceSignerKeyStorage
+                makeDeviceSignerKeyStorage: makeDeviceSignerKeyStorage
             )
             shared = instance
             return instance

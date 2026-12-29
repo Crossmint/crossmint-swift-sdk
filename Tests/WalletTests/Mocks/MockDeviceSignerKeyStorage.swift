@@ -27,6 +27,7 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
     var mapAddressToKeyError: DeviceSignerError?
     var signMessageError: DeviceSignerError?
     var supportedMLDSAAlgorithms: Set<DeviceKeyAlgorithm> = []
+    var nextP256KeySeed: UInt8 = 0
     private(set) var lastSignedMessage: String?
 
     func isAvailable() -> Bool { true }
@@ -36,7 +37,7 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
             throw generateKeyError
         }
         var rawKey = Data([0x04])
-        rawKey.append(Data((0..<64).map { UInt8($0) }))
+        rawKey.append(Data((0..<64).map { UInt8($0) &+ nextP256KeySeed }))
         let publicKeyBase64 = rawKey.base64EncodedString()
         if let address {
             keysByAddress[address] = publicKeyBase64

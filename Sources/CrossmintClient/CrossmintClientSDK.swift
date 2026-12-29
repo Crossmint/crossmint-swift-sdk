@@ -14,16 +14,16 @@ final class CrossmintClientSDK: ClientSDK, Sendable {
     let authManager: CrossmintAuthManager
     let authClient: any AuthClient
 
-    private let deviceSignerKeyStorage: any DeviceSignerKeyStorage
+    private let makeDeviceSignerKeyStorage: @Sendable (BiometricPolicy) -> any DeviceSignerKeyStorage
 
     init(
         apiKey: ApiKey,
         authManager: CrossmintAuthManager? = nil,
         httpClient: HTTPClient = .live,
-        deviceSignerKeyStorage: any DeviceSignerKeyStorage = SecureEnclaveKeyStorage.default
+        makeDeviceSignerKeyStorage: @escaping @Sendable (BiometricPolicy) -> any DeviceSignerKeyStorage
     ) {
         self.apiKey = apiKey
-        self.deviceSignerKeyStorage = deviceSignerKeyStorage
+        self.makeDeviceSignerKeyStorage = makeDeviceSignerKeyStorage
 
         guard let bundleId = Bundle.main.bundleIdentifier else {
             Logger.sdk.error("Failed to initialize CrossmintClientSDK due to Bundle.main.bundleIdentifier being nil")
@@ -40,13 +40,14 @@ final class CrossmintClientSDK: ClientSDK, Sendable {
         self.authClient = DefaultAuthClient(authService: authService, authManager: resolvedAuthManager)
     }
 
-    func crossmintWallets() -> CrossmintWallets {
+    func crossmintWallets(configuration: WalletsConfiguration) -> CrossmintWallets {
         DefaultCrossmintWallets(
             service: DefaultSmartWalletService(
                 crossmintService: crossmintService,
                 authManager: authManager
             ),
-            deviceSignerKeyStorage: deviceSignerKeyStorage
+            configuration: configuration,
+            makeDeviceSignerKeyStorage: makeDeviceSignerKeyStorage
         )
     }
 }
