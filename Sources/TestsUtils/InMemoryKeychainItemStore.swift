@@ -5,6 +5,8 @@ import Security
 
 package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sendable {
     package private(set) var items: [String: KeychainItem] = [:]
+    package private(set) var accessControls: [String: SecAccessControl] = [:]
+    private var invalidatedTags: Set<String> = []
     package var saveError: DeviceSignerError?
     package var deleteError: DeviceSignerError?
     /// Reads return nothing, as the system store does while the device is locked.
@@ -28,9 +30,15 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
         items[tag] = KeychainItem(data: Data(repeating: 0xff, count: 8), record: item.record)
     }
 
+    package func invalidateProtectedItems() {
+        invalidatedTags.formUnion(accessControls.keys)
+    }
+
     package func save(_ item: KeychainItem, tag: String, accessControl: SecAccessControl?) throws(DeviceSignerError) {
         if let saveError { throw saveError }
         items[tag] = item
+        invalidatedTags.remove(tag)
+        accessControls[tag] = accessControl
     }
 
     package func record(tag: String) -> DeviceKeyRecord? {
@@ -38,7 +46,9 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
     }
 
     package func load(tag: String, context: LAContext?) -> KeychainItem? {
-        locked ? nil : items[tag]
+        guard !locked, let item = items[tag] else { return nil }
+        if accessControls[tag] != nil, context == nil || invalidatedTags.contains(tag) { return nil }
+        return item
     }
 
     package func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
@@ -47,11 +57,17 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
         guard items[newTag] == nil else { throw DeviceSignerError.storageError(errSecDuplicateItem) }
         items[oldTag] = nil
         items[newTag] = item
+        accessControls[newTag] = accessControls.removeValue(forKey: oldTag)
+        if invalidatedTags.remove(oldTag) != nil {
+            invalidatedTags.insert(newTag)
+        }
     }
 
     package func delete(tag: String) throws(DeviceSignerError) {
         if let deleteError { throw deleteError }
         items[tag] = nil
+        accessControls[tag] = nil
+        invalidatedTags.remove(tag)
     }
 
     package func allTags(prefix: String) -> [String] {
@@ -61,17 +77,27 @@ package final class InMemoryKeychainItemStore: KeychainItemStore, @unchecked Sen
 
 extension KeychainKeyStorage {
     package static func inMemory(
-        _ store: InMemoryKeychainItemStore = InMemoryKeychainItemStore()
+        _ store: InMemoryKeychainItemStore = InMemoryKeychainItemStore(),
+        biometricPolicy: BiometricPolicy = .none,
+        authenticator: FakeBiometricAuthenticator = FakeBiometricAuthenticator()
     ) -> KeychainKeyStorage {
-        KeychainKeyStorage(store: store)
+        KeychainKeyStorage(
+            biometricPolicy: biometricPolicy,
+            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator)
+        )
     }
 }
 
 extension SecureEnclaveKeyStorage {
     /// Key generation still needs the hardware; on a simulator only the read paths run.
     package static func inMemory(
-        _ store: InMemoryKeychainItemStore = InMemoryKeychainItemStore()
+        _ store: InMemoryKeychainItemStore = InMemoryKeychainItemStore(),
+        biometricPolicy: BiometricPolicy = .none,
+        authenticator: FakeBiometricAuthenticator = FakeBiometricAuthenticator()
     ) -> SecureEnclaveKeyStorage {
-        SecureEnclaveKeyStorage(store: store)
+        SecureEnclaveKeyStorage(
+            biometricPolicy: biometricPolicy,
+            keychain: DeviceSignerKeychainStorage(store: store, authenticator: authenticator)
+        )
     }
 }

@@ -21,6 +21,19 @@ public enum DeviceSignerError: Error, Sendable {
     case storageError(OSStatus)
     /// The message to sign could not be decoded.
     case invalidMessage
+    /// The user or the system closed the Face ID or Touch ID prompt. Nothing was signed.
+    case biometricCancelled
+    /// Face ID or Touch ID did not recognize the user, or it is locked after too many attempts.
+    case biometricFailed
+    /// The device cannot use Face ID or Touch ID. It has no biometric hardware, no passcode,
+    /// or the user denied the app access.
+    case biometricUnavailable
+    /// The device supports Face ID or Touch ID, but no face or finger is enrolled.
+    case biometricNotEnrolled
+    /// A face or finger was added or removed after the key was created. The key cannot sign again.
+    ///
+    /// Call `recover()` on the wallet to register a new device signer key.
+    case biometricKeyInvalidated
 
     public var code: String {
         switch self {
@@ -29,6 +42,11 @@ public enum DeviceSignerError: Error, Sendable {
         case .signingFailed:        "DEVICE_SIGNER_SIGNING_FAILED"
         case .storageError:         "DEVICE_SIGNER_STORAGE_ERROR"
         case .invalidMessage:       "DEVICE_SIGNER_INVALID_MESSAGE"
+        case .biometricCancelled:   "DEVICE_SIGNER_BIOMETRIC_CANCELLED"
+        case .biometricFailed:      "DEVICE_SIGNER_BIOMETRIC_FAILED"
+        case .biometricUnavailable: "DEVICE_SIGNER_BIOMETRIC_UNAVAILABLE"
+        case .biometricNotEnrolled: "DEVICE_SIGNER_BIOMETRIC_NOT_ENROLLED"
+        case .biometricKeyInvalidated: "DEVICE_SIGNER_BIOMETRIC_KEY_INVALIDATED"
         }
     }
 
@@ -45,6 +63,16 @@ public enum DeviceSignerError: Error, Sendable {
             "Keychain operation failed with status \(status)."
         case .invalidMessage:
             "The message to sign could not be decoded."
+        case .biometricCancelled:
+            "The Face ID or Touch ID prompt was closed before the user was verified."
+        case .biometricFailed:
+            "Face ID or Touch ID did not verify the user."
+        case .biometricUnavailable:
+            "Face ID and Touch ID are not available on this device."
+        case .biometricNotEnrolled:
+            "No face or finger is enrolled for Face ID or Touch ID on this device."
+        case .biometricKeyInvalidated:
+            "The device signer key cannot sign because a face or finger was added or removed."
         }
     }
 
@@ -56,6 +84,17 @@ public enum DeviceSignerError: Error, Sendable {
             "Ensure the device has sufficient storage and the app has Keychain access."
         case .storageError:
             "Ensure the app has Keychain entitlements and the device is unlocked."
+        case .biometricCancelled:
+            "Let the user try again."
+        case .biometricFailed:
+            "Let the user try again, or use another signer of the wallet. "
+                + "If Face ID or Touch ID is locked, the user must enter the device passcode to unlock it."
+        case .biometricUnavailable:
+            "Use BiometricPolicy.none on this device, or another signer."
+        case .biometricNotEnrolled:
+            "Ask the user to set up Face ID or Touch ID, or use BiometricPolicy.none on this device."
+        case .biometricKeyInvalidated:
+            "Call recover() on the wallet to register a new device signer key."
         case .signingFailed, .invalidMessage:
             nil
         }

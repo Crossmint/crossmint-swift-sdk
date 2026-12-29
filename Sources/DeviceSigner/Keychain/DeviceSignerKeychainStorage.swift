@@ -142,13 +142,18 @@ package struct DeviceSignerKeychainStorage {
     private static let renameLock = NSLock()
 
     private let store: KeychainItemStore
+    let authenticator: any BiometricAuthenticator
 
     init() {
         self.init(store: SystemKeychainItemStore())
     }
 
-    package init(store: any KeychainItemStore) {
+    package init(
+        store: any KeychainItemStore,
+        authenticator: any BiometricAuthenticator = SystemBiometricAuthenticator()
+    ) {
         self.store = store
+        self.authenticator = authenticator
     }
 
     package static func pendingTag(publicKeyBase64: String) -> String {
@@ -198,8 +203,14 @@ package struct DeviceSignerKeychainStorage {
         }
     }
 
-    func publicKeys(reconstructPublicKey: (KeychainItem) -> String?) -> [String] {
-        (allTags(prefix: Self.pendingKeyPrefix) + allTags(prefix: Self.walletKeyPrefix))
+    func publicKeys(
+        pendingKeyPolicy: BiometricPolicy,
+        reconstructPublicKey: (KeychainItem) -> String?
+    ) -> [String] {
+        let pendingTags = allTags(prefix: Self.pendingKeyPrefix).filter {
+            pendingKey(at: $0, wasCreatedUnder: pendingKeyPolicy)
+        }
+        return (pendingTags + allTags(prefix: Self.walletKeyPrefix))
             .compactMap { publicKey(tag: $0, reconstructPublicKey: reconstructPublicKey) }
     }
 
@@ -211,10 +222,20 @@ package struct DeviceSignerKeychainStorage {
         return load(tag: tag).flatMap(reconstructPublicKey)
     }
 
-    func hasMatchingKey(publicKeyBase64: String, reconstructPublicKey: (KeychainItem) -> String?) -> Bool {
-        if record(tag: Self.pendingTag(publicKeyBase64: publicKeyBase64)) != nil { return true }
+    func hasMatchingKey(
+        publicKeyBase64: String,
+        pendingKeyPolicy: BiometricPolicy,
+        reconstructPublicKey: (KeychainItem) -> String?
+    ) -> Bool {
+        if pendingKey(at: Self.pendingTag(publicKeyBase64: publicKeyBase64), wasCreatedUnder: pendingKeyPolicy) {
+            return true
+        }
         return allTags(prefix: Self.walletKeyPrefix).contains { tag in
             publicKey(tag: tag, reconstructPublicKey: reconstructPublicKey) == publicKeyBase64
         }
+    }
+
+    private func pendingKey(at tag: String, wasCreatedUnder policy: BiometricPolicy) -> Bool {
+        record(tag: tag)?.policy == policy
     }
 }
