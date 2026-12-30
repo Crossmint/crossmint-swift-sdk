@@ -16,7 +16,7 @@ struct DefaultCrossmintWalletsChainValidationTests {
         )
     }
 
-    @Test(arguments: ["bitcoin", "", "base_sepolia"])
+    @Test(arguments: ["bitcoin", "", "base_sepolia", "scroll-sepolia", "polygon-mumbai"])
     func rejectsAnUnknownChainBeforeCallingTheApi(chain: String) async throws {
         let wallets = makeWallets()
 
