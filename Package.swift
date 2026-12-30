@@ -2,10 +2,6 @@
 
 import PackageDescription
 
-let basePlugins: [PackageDescription.Target.PluginUsage] = [
-    .plugin(name: "SwiftLintBuildToolPlugin", package: "SwiftLintPlugins")
-]
-
 let baseDependencies: [PackageDescription.Target.Dependency] = [
     "Logger",
     "Utils"
@@ -36,7 +32,8 @@ let package = Package(
         .package(url: "https://github.com/attaswift/BigInt", "5.4.0"..<"7.0.0"),
         .package(url: "https://github.com/ekscrypto/SwiftEmailValidator", exact: "1.7.0"),
         .package(url: "https://github.com/valpackett/SwiftCBOR", exact: "0.7.1"),
-        // Plugins
+        // Lint tooling for `make lint`. Do not attach it to a target:
+        // every app that installs the SDK would have to trust the plugin.
         // If the Swiftlint version is updated, update the binary in the Makefile.
         .package(url: "https://github.com/SimplyDanny/SwiftLintPlugins", exact: "0.59.1")
     ],
@@ -53,30 +50,25 @@ let package = Package(
             ],
             resources: [
                 .process("PrivacyInfo.xcprivacy")
-            ],
-            plugins: basePlugins
+            ]
         ),
         .target(
             name: "CrossmintCommonTypes",
-            dependencies: ["Utils"],
-            plugins: basePlugins
+            dependencies: ["Utils"]
         ),
         .target(
             name: "CrossmintService",
-            dependencies: ["Utils", "Http"],
-            plugins: basePlugins
+            dependencies: ["Utils", "Http"]
         ),
         .target(
             name: "Http",
-            dependencies: baseDependencies,
-            plugins: basePlugins
+            dependencies: baseDependencies
         ),
         .target(
             name: "Logger",
             dependencies: [
                 "Utils"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .target(
             name: "DeviceSigner"
@@ -95,27 +87,23 @@ let package = Package(
                 .product(name: "SwiftKeccak", package: "SwiftKeccak"),
                 .product(name: "BigInt", package: "BigInt"),
                 "Web"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .target(
             name: "Utils",
             dependencies: [
                 .product(name: "SwiftEmailValidator", package: "SwiftEmailValidator"),
                 .product(name: "BigInt", package: "BigInt")
-            ],
-            plugins: basePlugins
+            ]
         ),
         .target(
             name: "CrossmintAuth",
             dependencies: baseDependencies + ["CrossmintService", "Http", "SecureStorage"],
-            path: "Sources/CrossmintAuth",
-            plugins: basePlugins
+            path: "Sources/CrossmintAuth"
         ),
         .target(
             name: "SecureStorage",
-            dependencies: ["Logger"],
-            plugins: basePlugins
+            dependencies: ["Logger"]
         ),
         .target(
             name: "Passkeys",
@@ -123,13 +111,11 @@ let package = Package(
                 "Utils",
                 .product(name: "SwiftCBOR", package: "SwiftCBOR"),
                 .product(name: "BigInt", package: "BigInt")
-            ],
-            plugins: basePlugins
+            ]
         ),
         .target(
             name: "Web",
-            dependencies: baseDependencies + ["CrossmintAuth", "CrossmintCommonTypes"],
-            plugins: basePlugins
+            dependencies: baseDependencies + ["CrossmintAuth", "CrossmintCommonTypes"]
         ),
         //
         // MARK: - Tests
@@ -138,8 +124,7 @@ let package = Package(
             name: "CrossmintCommonTypesTests",
             dependencies: [
                 "CrossmintCommonTypes"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .testTarget(
             name: "CrossmintServiceTests",
@@ -147,8 +132,7 @@ let package = Package(
                 "Http",
                 "TestsUtils",
                 "CrossmintService"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .testTarget(
             name: "WalletTests",
@@ -222,15 +206,13 @@ let package = Package(
                 .process("Resources/WalletSolanaOnlyUnsupportedSigner.json"),
                 .process("Resources/WalletSolanaInvalidAdminSigner.json"),
                 .process("Resources/Transfer/ListTransfersResponse.json")
-            ],
-            plugins: basePlugins
+            ]
         ),
         .testTarget(
             name: "UtilsTests",
             dependencies: [
                 "Utils"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .testTarget(
             name: "WebTests",
@@ -239,16 +221,14 @@ let package = Package(
                 "TestsUtils",
                 "CrossmintAuth",
                 "CrossmintCommonTypes"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .testTarget(
             name: "DeviceSignerTests",
             dependencies: [
                 "DeviceSigner",
                 "TestsUtils"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .testTarget(
             name: "IntegrationTests",
@@ -261,15 +241,13 @@ let package = Package(
                 "SecureStorage",
                 "Wallet",
                 .product(name: "SwiftKeccak", package: "SwiftKeccak")
-            ],
-            plugins: basePlugins
+            ]
         ),
         .testTarget(
             name: "LoggerTests",
             dependencies: [
                 "Logger"
-            ],
-            plugins: basePlugins
+            ]
         ),
         .target(
             name: "TestsUtils",

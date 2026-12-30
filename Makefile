@@ -1,5 +1,8 @@
 .PHONY: build test lint lint-fix clean resolve open build-evm-demo run-evm-demo docs
 
+# Runs with every make command, so nobody has to turn the hook on by hand
+$(shell scripts/enable-git-hooks.sh)
+
 # Default task
 all: build
 

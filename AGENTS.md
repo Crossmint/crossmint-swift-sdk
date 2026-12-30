@@ -181,7 +181,7 @@ Before writing code or tests, read [docs/conventions/code.md](docs/conventions/c
 1. All code must pass SwiftLint checks before merging (`make lint`).
 2. Tests run on iPhone 18 Pro simulator by default.
 3. The SDK uses Swift Package Manager for dependency management.
-4. SwiftLint is integrated as a build tool plugin.
+4. SwiftLint runs through `make lint` and a pre-push hook.
 5. Set these environment variables when running the demo app:
    - `CROSSMINT_API_KEY` — your Crossmint API key
    - `CROSSMINT_WHITELISTED_DOMAIN` — whitelisted domain for the SDK
