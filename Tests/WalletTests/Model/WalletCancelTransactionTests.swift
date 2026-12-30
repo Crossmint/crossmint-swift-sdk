@@ -79,6 +79,21 @@ struct WalletCancelTransactionTests {
     }
 
     @Test(arguments: [
+        ("WalletSolanaEmail", "SolanaQuorumTransactionCancelled", "0.5"),
+        ("WalletStellarRecoveryMethods", "StellarTransactionAwaitingQuorum", "1")
+    ])
+    func cancelsATransferThatHasNoAmount(wallet: String, response: String, amount: String) async throws {
+        let body = try #require(String(bytes: try fixture(response), encoding: .utf8))
+            .replacingOccurrences(of: "\"amount\": \"\(amount)\",", with: "")
+            .replacingOccurrences(of: "\"awaiting-approval\"", with: "\"cancelled\"")
+        router.respond(to: "PATCH", json: body)
+
+        let transaction = try await makeWallet(wallet).cancel(transactionId: TRANSACTION_ID)
+
+        #expect(transaction.status == .cancelled)
+    }
+
+    @Test(arguments: [
         (409, #"{"error":true,"message":"\#(TOO_LATE)"}"#, "TRANSACTION_NOT_AWAITING_APPROVAL", TOO_LATE),
         (409, #"{"code":"TRANSACTION_EXPIRED","message":"Expired"}"#, "TRANSACTION_EXPIRED", "Expired"),
         (404, #"{"error":true,"message":"Not Found"}"#, "TRANSACTION_ERROR", "Not Found")
