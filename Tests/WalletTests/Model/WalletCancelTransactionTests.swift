@@ -181,4 +181,20 @@ struct WalletCancelTransactionTests {
 
         #expect(walletService.addSignerCallCount == 2)
     }
+
+    @Test func keepsAKeyThatRecoveryRegisteredWhileTheOldOneWasDeleted() async throws {
+        router.respond(to: "PATCH", body: try fixture("SolanaQuorumTransactionCancelled"))
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try makeWallet("WalletSolanaEmail", storage: storage)
+        _ = try await pendingKey(ofTransaction: TRANSACTION_ID, on: wallet, in: storage)
+        storage.onDeletePendingKey = {
+            wallet.pendingDeviceKey = PendingDeviceKey(
+                transactionId: "replacement", publicKeyBase64: "replacement", storage: storage
+            )
+        }
+
+        try await wallet.cancel(transactionId: TRANSACTION_ID)
+
+        #expect(wallet.pendingDeviceKey?.transactionId == "replacement")
+    }
 }
