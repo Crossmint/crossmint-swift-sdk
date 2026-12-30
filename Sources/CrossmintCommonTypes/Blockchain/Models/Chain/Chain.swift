@@ -17,6 +17,11 @@ public enum Chain: AnyChain, Equatable, Sendable, Hashable {
     case optimism
     case arbitrum
     case base
+    case celo
+    case robinhoodChain
+    case arc
+    case tempo
+    case flow
     case zora
     case arbitrumnova
     case apechain
@@ -33,6 +38,11 @@ public enum Chain: AnyChain, Equatable, Sendable, Hashable {
     case soneium
     case arbitrumSepolia
     case avalancheFuji
+    case celoSepolia
+    case robinhoodChainTestnet
+    case arcTestnet
+    case tempoTestnet
+    case flowTestnet
     case curtis
     case barretTestnet
     case baseSepolia
@@ -72,6 +82,16 @@ public enum Chain: AnyChain, Equatable, Sendable, Hashable {
             EVMChain.arbitrum
         case .base:
             EVMChain.base
+        case .celo:
+            EVMChain.celo
+        case .robinhoodChain:
+            EVMChain.robinhoodChain
+        case .arc:
+            EVMChain.arc
+        case .tempo:
+            EVMChain.tempo
+        case .flow:
+            EVMChain.flow
         case .zora:
             EVMChain.zora
         case .arbitrumnova:
@@ -104,6 +124,16 @@ public enum Chain: AnyChain, Equatable, Sendable, Hashable {
             EVMChain.arbitrumSepolia
         case .avalancheFuji:
             EVMChain.avalancheFuji
+        case .celoSepolia:
+            EVMChain.celoSepolia
+        case .robinhoodChainTestnet:
+            EVMChain.robinhoodChainTestnet
+        case .arcTestnet:
+            EVMChain.arcTestnet
+        case .tempoTestnet:
+            EVMChain.tempoTestnet
+        case .flowTestnet:
+            EVMChain.flowTestnet
         case .curtis:
             EVMChain.curtis
         case .barretTestnet:

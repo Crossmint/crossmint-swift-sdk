@@ -11,6 +11,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
         case optimism
         case arbitrum
         case base
+        case celo
+        case robinhoodChain = "robinhood-chain"
+        case arc
+        case tempo
+        case flow
         case zora
         case arbitrumnova
         case apechain
@@ -27,6 +32,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
         case soneium
         case arbitrumSepolia = "arbitrum-sepolia"
         case avalancheFuji = "avalanche-fuji"
+        case celoSepolia = "celo-sepolia"
+        case robinhoodChainTestnet = "robinhood-chain-testnet"
+        case arcTestnet = "arc-testnet"
+        case tempoTestnet = "tempo-testnet"
+        case flowTestnet = "flow-testnet"
         case curtis = "curtis"
         case barretTestnet = "barret-testnet"
         case baseSepolia = "base-sepolia"
@@ -55,6 +65,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
             case .optimism: .optimism
             case .arbitrum: .arbitrum
             case .base: .base
+            case .celo: .celo
+            case .robinhoodChain: .robinhoodChain
+            case .arc: .arc
+            case .tempo: .tempo
+            case .flow: .flow
             case .zora: .zora
             case .arbitrumnova: .arbitrumnova
             case .apechain: .apechain
@@ -71,6 +86,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
             case .soneium: .soneium
             case .arbitrumSepolia: .arbitrumSepolia
             case .avalancheFuji: .avalancheFuji
+            case .celoSepolia: .celoSepolia
+            case .robinhoodChainTestnet: .robinhoodChainTestnet
+            case .arcTestnet: .arcTestnet
+            case .tempoTestnet: .tempoTestnet
+            case .flowTestnet: .flowTestnet
             case .curtis: .curtis
             case .barretTestnet: .barretTestnet
             case .baseSepolia: .baseSepolia
@@ -100,6 +120,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
     case optimism
     case arbitrum
     case base
+    case celo
+    case robinhoodChain
+    case arc
+    case tempo
+    case flow
     case zora
     case arbitrumnova
     case apechain
@@ -116,6 +141,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
     case soneium
     case arbitrumSepolia
     case avalancheFuji
+    case celoSepolia
+    case robinhoodChainTestnet
+    case arcTestnet
+    case tempoTestnet
+    case flowTestnet
     case curtis
     case barretTestnet
     case baseSepolia
@@ -148,6 +178,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
         case .optimism: .optimism
         case .arbitrum: .arbitrum
         case .base: .base
+        case .celo: .celo
+        case .robinhoodChain: .robinhoodChain
+        case .arc: .arc
+        case .tempo: .tempo
+        case .flow: .flow
         case .zora: .zora
         case .arbitrumnova: .arbitrumnova
         case .apechain: .apechain
@@ -164,6 +199,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
         case .soneium: .soneium
         case .arbitrumSepolia: .arbitrumSepolia
         case .avalancheFuji: .avalancheFuji
+        case .celoSepolia: .celoSepolia
+        case .robinhoodChainTestnet: .robinhoodChainTestnet
+        case .arcTestnet: .arcTestnet
+        case .tempoTestnet: .tempoTestnet
+        case .flowTestnet: .flowTestnet
         case .curtis: .curtis
         case .barretTestnet: .barretTestnet
         case .baseSepolia: .baseSepolia
@@ -198,6 +238,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
         case .optimism: Known.optimism.rawValue
         case .arbitrum: Known.arbitrum.rawValue
         case .base: Known.base.rawValue
+        case .celo: Known.celo.rawValue
+        case .robinhoodChain: Known.robinhoodChain.rawValue
+        case .arc: Known.arc.rawValue
+        case .tempo: Known.tempo.rawValue
+        case .flow: Known.flow.rawValue
         case .zora: Known.zora.rawValue
         case .arbitrumnova: Known.arbitrumnova.rawValue
         case .apechain: Known.apechain.rawValue
@@ -214,6 +259,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
         case .soneium: Known.soneium.rawValue
         case .arbitrumSepolia: Known.arbitrumSepolia.rawValue
         case .avalancheFuji: Known.avalancheFuji.rawValue
+        case .celoSepolia: Known.celoSepolia.rawValue
+        case .robinhoodChainTestnet: Known.robinhoodChainTestnet.rawValue
+        case .arcTestnet: Known.arcTestnet.rawValue
+        case .tempoTestnet: Known.tempoTestnet.rawValue
+        case .flowTestnet: Known.flowTestnet.rawValue
         case .curtis: Known.curtis.rawValue
         case .barretTestnet: Known.barretTestnet.rawValue
         case .baseSepolia: Known.baseSepolia.rawValue
@@ -244,6 +294,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
                 .optimism,
                 .arbitrum,
                 .base,
+                .celo,
+                .robinhoodChain,
+                .arc,
+                .tempo,
+                .flow,
                 .zora,
                 .arbitrumnova,
                 .apechain,
@@ -261,6 +316,11 @@ public enum EVMChain: SpecificChain, CaseIterable, Equatable {
             false
         case .arbitrumSepolia,
                 .avalancheFuji,
+                .celoSepolia,
+                .robinhoodChainTestnet,
+                .arcTestnet,
+                .tempoTestnet,
+                .flowTestnet,
                 .curtis,
                 .barretTestnet,
                 .baseSepolia,
