@@ -101,7 +101,6 @@ struct ChainTest {
     func testChainsValidInTest() async {
         let testChains: [Chain] = [
             .ethereumSepolia,
-            .polygonMumbai,
             .polygonAmoy,
             .bscTestnet,
             .optimismSepolia,
@@ -124,7 +123,6 @@ struct ChainTest {
     func testChainsInvalidInProduction() async {
         let testChains: [Chain] = [
             .ethereumSepolia,
-            .polygonMumbai,
             .polygonAmoy,
             .bscTestnet,
             .optimismSepolia,
@@ -263,7 +261,6 @@ struct ChainTest {
             (.base, .base),
             (.zora, .zora),
             (.avalanche, .avalanche),
-            (.scroll, .scroll),
             (.ethereumSepolia, .ethereumSepolia),
             (.polygonAmoy, .polygonAmoy),
             (.bscTestnet, .bscTestnet),
@@ -271,8 +268,7 @@ struct ChainTest {
             (.arbitrumSepolia, .arbitrumSepolia),
             (.baseSepolia, .baseSepolia),
             (.zoraSepolia, .zoraSepolia),
-            (.avalancheFuji, .avalancheFuji),
-            (.scrollSepolia, .scrollSepolia)
+            (.avalancheFuji, .avalancheFuji)
         ]
 
         for (chainEnum, evmChain) in evmChainPairs {
