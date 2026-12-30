@@ -283,6 +283,32 @@ struct ChainTest {
         }
     }
 
+    @Test(
+        "Mainnet chains are accepted only in production",
+        arguments: ["celo", "robinhood-chain", "arc", "tempo", "flow"]
+    )
+    func acceptsMainnetsOnlyInProduction(name: String) {
+        let chain = Chain(name)
+
+        #expect(chain.name == name)
+        #expect(chain.chainType == .evm)
+        #expect(chain.isValid(isProductionEnvironment: true))
+        #expect(!chain.isValid(isProductionEnvironment: false))
+    }
+
+    @Test(
+        "Testnet chains are accepted only outside production",
+        arguments: ["celo-sepolia", "robinhood-chain-testnet", "arc-testnet", "tempo-testnet", "flow-testnet"]
+    )
+    func acceptsTestnetsOnlyOutsideProduction(name: String) {
+        let chain = Chain(name)
+
+        #expect(chain.name == name)
+        #expect(chain.chainType == .evm)
+        #expect(!chain.isValid(isProductionEnvironment: true))
+        #expect(chain.isValid(isProductionEnvironment: false))
+    }
+
     private func getChain(_ json: String) -> Chain? {
         struct ChainResponse: Decodable {
             let chain: Chain
