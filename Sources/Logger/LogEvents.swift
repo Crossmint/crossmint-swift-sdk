@@ -377,6 +377,17 @@ public enum LogEvents {
     /// Approval failed
     public static let walletApproveError = "wallet.approve.error"
 
+    // MARK: - Wallet Cancel Events
+
+    /// Starting transaction cancellation
+    public static let walletCancelStart = "wallet.cancel.start"
+
+    /// Transaction cancelled
+    public static let walletCancelSuccess = "wallet.cancel.success"
+
+    /// Cancellation failed
+    public static let walletCancelError = "wallet.cancel.error"
+
     // MARK: - Delegated Signer Events
 
     /// Starting add delegated signer

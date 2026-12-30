@@ -8,9 +8,10 @@ public enum TransactionStatus: String, Sendable {
     case success
     /// Rejected or reverted on-chain.
     case failed
-    /// Crossmint cancelled the transaction before it got all its approvals. The transaction does not run.
+    /// The transaction was cancelled before it got all its approvals. The transaction does not run.
     ///
-    /// Only a Solana quorum transaction can get this status. Crossmint cancels the transaction
-    /// when its ``Transaction/validUntil`` date passes. Crossmint also cancels it when a signer of the wallet changes.
+    /// To cancel a transaction on any chain, call ``Wallet/cancel(transactionId:)``.
+    /// Crossmint also cancels a Solana quorum transaction when its ``Transaction/validUntil`` date passes,
+    /// or when a signer of the wallet changes.
     case cancelled
 }
