@@ -65,7 +65,7 @@ public struct StellarTransactionApiModel: TransactionApiModel {
 
     public struct SendParams: Decodable {
         public struct Params: Decodable {
-            public let amount: String
+            public let amount: String?
             public let recipient: String
             public let recipientAddress: String
         }

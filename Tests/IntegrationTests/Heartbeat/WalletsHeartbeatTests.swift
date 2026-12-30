@@ -117,6 +117,31 @@ struct WalletsHeartbeatTests {
         #expect(fetched.id == created.id)
     }
 
+    @Test func cancelTransaction() async throws {
+        let evm = try await evm()
+        let created = try await evm.service.createTransaction(try zeroValueCall(evm.wallet, signer: evm.adminLocator))
+            .toDomain()
+        let cancelled = try await evm.wallet.cancel(transactionId: created.id)
+        let repeated = try await evm.wallet.cancel(transactionId: created.id)
+        #expect(cancelled.id == created.id)
+        #expect(cancelled.status == .cancelled)
+        #expect(repeated.status == .cancelled)
+    }
+
+    @Test func cancelTransactionAfterApproval() async throws {
+        let evm = try await evm()
+        let created = try await evm.service.createTransaction(try zeroValueCall(evm.wallet, signer: evm.adminLocator))
+            .toDomain()
+        let message = try #require(created.approvals?.pending.first?.message)
+        let request = try await evm.wallet.makeSignRequest(for: evm.adminLocator, message: message)
+        let sign = SignRequest(transactionId: created.id, apiRequest: request, chainType: .evm)
+        _ = try await evm.service.signTransaction(sign)
+        let error = await #expect(throws: TransactionError.self) {
+            try await evm.wallet.cancel(transactionId: created.id)
+        }
+        #expect(error?.code == "TRANSACTION_NOT_AWAITING_APPROVAL")
+    }
+
     @Test func listTransactions() async throws {
         let evm = try await evm()
         let call = try zeroValueCall(evm.wallet, signer: evm.adminLocator)

@@ -1,3 +1,5 @@
+import CrossmintCommonTypes
+
 public protocol TransactionService: Sendable {
     func createTransaction(
         _ request: CreateTransactionRequest
@@ -9,6 +11,11 @@ public protocol TransactionService: Sendable {
 
     func fetchTransaction(
         _ request: FetchTransactionRequest
+    ) async throws(TransactionError) -> any TransactionApiModel
+
+    func cancelTransaction(
+        _ transactionId: String,
+        chainType: ChainType
     ) async throws(TransactionError) -> any TransactionApiModel
 
     func listTransactions(

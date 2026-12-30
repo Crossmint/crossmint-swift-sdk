@@ -319,6 +319,20 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
         return fetchTransactionResult
     }
 
+    // MARK: - cancelTransaction
+
+    var cancelTransactionResult: (any TransactionApiModel)?
+
+    func cancelTransaction(
+        _ transactionId: String,
+        chainType: ChainType
+    ) async throws(TransactionError) -> any TransactionApiModel {
+        guard let cancelTransactionResult else {
+            throw TransactionError.transactionGeneric("not implemented")
+        }
+        return cancelTransactionResult
+    }
+
     // MARK: - listTransactions
 
     var listTransactionsResult: [Transaction] = []

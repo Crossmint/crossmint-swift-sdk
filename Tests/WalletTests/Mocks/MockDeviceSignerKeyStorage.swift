@@ -23,6 +23,7 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
     private(set) var pendingKeys: Set<String> = []
     private(set) var deleteKeyCallCount = 0
     private(set) var deletePendingKeyCallCount = 0
+    var onDeletePendingKey: (() -> Void)?
     var generateKeyError: DeviceSignerError?
     var mapAddressToKeyError: DeviceSignerError?
     var signMessageError: DeviceSignerError?
@@ -75,6 +76,7 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
 
     func deletePendingKey(publicKeyBase64: String) async throws(DeviceSignerError) {
         deletePendingKeyCallCount += 1
+        onDeletePendingKey?()
         pendingKeys.remove(publicKeyBase64)
     }
 

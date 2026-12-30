@@ -54,6 +54,7 @@ extension Wallet {
     func discardPendingDeviceKey() async {
         guard let pending = pendingDeviceKey else { return }
         try? await pending.storage.deletePendingKey(publicKeyBase64: pending.publicKeyBase64)
+        guard pendingDeviceKey?.publicKeyBase64 == pending.publicKeyBase64 else { return }
         pendingDeviceKey = nil
     }
 

@@ -16,8 +16,11 @@ public enum TransactionError: CrossmintError {
     case transactionGeneric(String)
     /// The transaction expired before it got all the approvals. Create a new transaction.
     case transactionExpired(String)
-    /// Crossmint cancelled the transaction before it got all its approvals. Send the transaction again.
+    /// The transaction was cancelled before it got all its approvals. Send the transaction again.
     case transactionCancelled(String)
+    /// The transaction no longer awaits approval, so you cannot cancel it. It can still complete.
+    /// Get the transaction and read its status before you send it again.
+    case transactionNotAwaitingApproval(String)
     /// The signer is a member of a quorum. A member can approve a transaction.
     /// A member cannot create a transaction.
     case signerIsQuorumMember(String)
@@ -39,6 +42,7 @@ public enum TransactionError: CrossmintError {
         case .transactionGeneric: "TRANSACTION_ERROR"
         case .transactionExpired: "TRANSACTION_EXPIRED"
         case .transactionCancelled: "TRANSACTION_CANCELLED"
+        case .transactionNotAwaitingApproval: "TRANSACTION_NOT_AWAITING_APPROVAL"
         case .signerIsQuorumMember: "SIGNER_IS_QUORUM_MEMBER"
         case .quorumSelectionAmbiguous: "QUORUM_SELECTION_AMBIGUOUS"
         }
@@ -59,6 +63,7 @@ public enum TransactionError: CrossmintError {
         case .transactionGeneric(let detail),
              .transactionExpired(let detail),
              .transactionCancelled(let detail),
+             .transactionNotAwaitingApproval(let detail),
              .signerIsQuorumMember(let detail):
             detail
         case .transactionSigningFailed:
@@ -87,6 +92,8 @@ public enum TransactionError: CrossmintError {
             "Verify that the signing key is valid and has not been revoked."
         case .transactionExpired, .transactionCancelled:
             "Send the transaction again."
+        case .transactionNotAwaitingApproval:
+            "Call getTransaction(id:) to read the current status before you send the transaction again."
         case .signerIsQuorumMember:
             "Name the quorum as the signer."
         case .quorumSelectionAmbiguous:
