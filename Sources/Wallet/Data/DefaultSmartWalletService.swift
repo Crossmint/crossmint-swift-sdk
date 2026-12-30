@@ -208,6 +208,13 @@ public final class DefaultSmartWalletService: SmartWalletService {
         try await transactionService.fetchTransaction(request)
     }
 
+    public func cancelTransaction(
+        _ transactionId: String,
+        chainType: ChainType
+    ) async throws(TransactionError) -> any TransactionApiModel {
+        try await transactionService.cancelTransaction(transactionId, chainType: chainType)
+    }
+
     public func listTransactions(
         _ request: ListTransactionsRequest
     ) async throws(TransactionError) -> [Transaction] {

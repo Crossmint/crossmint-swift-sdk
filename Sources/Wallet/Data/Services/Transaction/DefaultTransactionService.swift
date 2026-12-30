@@ -40,6 +40,23 @@ struct DefaultTransactionService: TransactionService {
         return try await executeTransactionRequest(endpoint: endpoint, mapping: request.chainType.mappingType)
     }
 
+    func cancelTransaction(
+        _ transactionId: String,
+        chainType: ChainType
+    ) async throws(TransactionError) -> any TransactionApiModel {
+        let bodyData = try jsonCoder.encodeRequest(CancelTransactionBody(), errorType: TransactionError.self)
+        let endpoint = Endpoint.cancelTransaction(chainType: chainType, transactionId: transactionId, body: bodyData)
+        return try await executeTransactionRequest(
+            endpoint: endpoint,
+            mapping: chainType.mappingType
+        ) { networkError in
+            guard case .invalidStatusCode(409, _) = networkError else { return nil }
+            return .transactionNotAwaitingApproval(
+                networkError.serviceErrorMessage ?? "The transaction no longer awaits approval"
+            )
+        }
+    }
+
     func listTransactions(
         _ request: ListTransactionsRequest
     ) async throws(TransactionError) -> [Transaction] {
@@ -68,13 +85,15 @@ struct DefaultTransactionService: TransactionService {
 
     private func executeTransactionRequest<T: WalletTypeTransactionMapping>(
         endpoint: Endpoint,
-        mapping: T.Type
+        mapping: T.Type,
+        uncodedError: (NetworkError) -> TransactionError? = { _ in nil }
     ) async throws(TransactionError) -> any TransactionApiModel {
         let data = try await crossmintService.executeRequestForRawData(
             endpoint,
             errorType: TransactionError.self
         ) { networkError in
             TransactionError.fromAPI(code: networkError.serviceErrorCode, message: networkError.serviceErrorMessage)
+                ?? uncodedError(networkError)
         }
         do {
             return try jsonCoder.decode(T.APIModel.self, from: data)
