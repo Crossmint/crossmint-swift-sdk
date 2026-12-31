@@ -62,6 +62,12 @@ struct DeviceSignerKeyStorageDefaultsTests {
         }
     }
 
+    @Test func savesNoSignerLocator() async throws {
+        try await storage.saveSignerLocator("device:key", address: address)
+
+        #expect(await storage.savedSignerLocator(address: address) == nil)
+    }
+
     @Test func signsWithARawP256SignatureThatVerifies() async throws {
         let message = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }).base64EncodedString()
 

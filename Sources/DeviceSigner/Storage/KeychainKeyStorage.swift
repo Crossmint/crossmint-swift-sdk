@@ -118,6 +118,14 @@ public final class KeychainKeyStorage: DeviceSignerKeyStorage {
         }
     }
 
+    public func saveSignerLocator(_ locator: String, address: String) async throws(DeviceSignerError) {
+        try keychain.saveSignerLocator(locator, address: address)
+    }
+
+    public func savedSignerLocator(address: String) async -> String? {
+        keychain.savedSignerLocator(address: address)
+    }
+
     // MARK: - Private helpers
 
     private func makeAccessControl() -> SecAccessControl? {

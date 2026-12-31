@@ -49,6 +49,18 @@ struct SecureEnclaveKeyStorageTests {
         #expect(store.items == [walletTag: item])
     }
 
+    @Test func keepsTheSignerLocatorAfterTheKeyIsDeletedAndDoesNotListItAsAKey() async throws {
+        let storage = SecureEnclaveKeyStorage.inMemory(store)
+
+        try await storage.saveSignerLocator("device:key", address: address)
+        try await storage.deleteKey(address: address)
+
+        #expect(await storage.savedSignerLocator(address: address) == "device:key")
+        #expect(await storage.savedSignerLocator(address: "other-wallet") == nil)
+        #expect(await storage.getKey(address: address) == nil)
+        #expect(storage.publicKeys().isEmpty)
+    }
+
     @Test func treatsAnItemTheEnclaveCannotUseAsMissingWhenReading() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store)
         try store.save(unusableItem, tag: walletTag, accessControl: nil)

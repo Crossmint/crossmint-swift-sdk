@@ -113,6 +113,7 @@ struct SystemKeychainItemStore: KeychainItemStore {
 package struct DeviceSignerKeychainStorage {
     package static let pendingKeyPrefix = "crossmint.device.pending."
     package static let walletKeyPrefix = "crossmint.device.wallet."
+    package static let signerLocatorPrefix = "crossmint.device.signer."
 
     private let store: KeychainItemStore
 
@@ -152,6 +153,14 @@ package struct DeviceSignerKeychainStorage {
 
     func allTags(prefix: String) -> [String] {
         store.allTags(prefix: prefix)
+    }
+
+    func saveSignerLocator(_ locator: String, address: String) throws(DeviceSignerError) {
+        try save(Data(locator.utf8), tag: Self.signerLocatorPrefix + address)
+    }
+
+    func savedSignerLocator(address: String) -> String? {
+        load(tag: Self.signerLocatorPrefix + address).flatMap { String(bytes: $0.data, encoding: .utf8) }
     }
 
     func rename(from oldTag: String, to newTag: String) throws(DeviceSignerError) {
