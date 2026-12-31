@@ -527,6 +527,18 @@ public enum LogEvents {
     /// Recover fell back to the recovery signer — the wallet's provider does not support device signers
     public static let walletRecoverDeviceSignerUnsupported = "wallet.recover.deviceSignerUnsupported"
 
+    /// The old device signer of this device, or the least recently active one at the signer limit, was removed
+    public static let walletRecoverStaleSignerRemoved = "wallet.recover.staleSignerRemoved"
+
+    /// A device signer that recovery replaces could not be removed; it stays on the wallet
+    public static let walletRecoverStaleSignerRemovalFailed = "wallet.recover.staleSignerRemovalFailed"
+
+    /// The wallet has no room for the new device signer
+    public static let walletRecoverSignerLimitReached = "wallet.recover.signerLimitReached"
+
+    /// The locator of this device's signer could not be saved; a later recovery cannot find the signer to remove
+    public static let walletRecoverSaveSignerLocatorError = "wallet.recover.saveSignerLocator.error"
+
     // MARK: - registerDeviceSigner Events
 
     /// Starting device signer registration

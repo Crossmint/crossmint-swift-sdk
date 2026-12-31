@@ -21,6 +21,8 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
     let deviceName = "Test Device"
     private(set) var keysByAddress: [String: String] = [:]
     private(set) var pendingKeys: Set<String> = []
+    var savedLocatorsByAddress: [String: String] = [:]
+    var saveSignerLocatorError: DeviceSignerError?
     private(set) var deleteKeyCallCount = 0
     private(set) var deletePendingKeyCallCount = 0
     var generateKeyError: DeviceSignerError?
@@ -71,6 +73,17 @@ final class MockDeviceSignerKeyStorage: DeviceKeyListing, @unchecked Sendable {
     func deleteKey(address: String) async throws(DeviceSignerError) {
         deleteKeyCallCount += 1
         keysByAddress[address] = nil
+    }
+
+    func saveSignerLocator(_ locator: String, address: String) async throws(DeviceSignerError) {
+        if let saveSignerLocatorError {
+            throw saveSignerLocatorError
+        }
+        savedLocatorsByAddress[address] = locator
+    }
+
+    func savedSignerLocator(address: String) async -> String? {
+        savedLocatorsByAddress[address]
     }
 
     func deletePendingKey(publicKeyBase64: String) async throws(DeviceSignerError) {

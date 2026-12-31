@@ -14,6 +14,10 @@ struct WalletDeviceSignerFixtureTests {
     private let store = InMemoryKeychainItemStore()
     private let message = Data("approval-message".utf8).base64EncodedString()
 
+    private var keyTags: [String] {
+        store.tags.filter { !$0.hasPrefix(DeviceSignerKeychainStorage.signerLocatorPrefix) }
+    }
+
     private func makeSolanaWallet(signerLocators: [String]? = nil) throws -> SolanaWallet {
         let fixtureUrl = try #require(Bundle.module.url(forResource: "WalletSolanaEmail", withExtension: "json"))
         let fixture = try Data(contentsOf: fixtureUrl)
@@ -79,12 +83,13 @@ struct WalletDeviceSignerFixtureTests {
         let restored = try makeSolanaWallet(signerLocators: [oldLocator.value])
         #expect(await restored.needsRecovery() == true)
 
+        walletService.removeSignerResult = try removalTransaction()
         try await restored.recover()
 
         let newLocator = try #require(await restored.localDeviceSigner())
         guard case .device(let newPublicKey) = newLocator else { Issue.record("expected a device locator"); return }
         #expect(newLocator != oldLocator)
-        #expect(walletService.removeSignerCallCount == 0)
+        #expect(walletService.getWalletSignerLocators == [])
         let (_, signature) = try await deviceApproval(of: restored, locator: newLocator)
         #expect(P256SignatureCheck.verifies(
             r: signature.r, s: signature.s, publicKeyBase64: newPublicKey, messageBase64: message
@@ -148,7 +153,7 @@ struct WalletDeviceSignerFixtureTests {
         #expect(newLocator != abandoned)
         #expect(walletService.addSignerCallCount == 1)
         #expect(await wallet.needsRecovery() == false)
-        #expect(store.tags.count == 1)
+        #expect(keyTags.count == 1)
     }
 
     @Test func keepsTheKeyOfARegistrationTheAppPrepared() async throws {
@@ -165,7 +170,7 @@ struct WalletDeviceSignerFixtureTests {
 
         #expect(pending?.id == prepared.id)
         #expect(walletService.addSignerCallCount == 1)
-        #expect(store.tags.count == 1)
+        #expect(keyTags.count == 1)
     }
 
     @Test func approvesAPreparedRegistrationWithTheKeyItWasPreparedWith() async throws {
@@ -206,7 +211,7 @@ struct WalletDeviceSignerFixtureTests {
         #expect(pending != nil)
         #expect(walletService.addSignerCallCount == 0)
         #expect(await wallet.needsRecovery())
-        #expect(store.tags.count == 1)
+        #expect(keyTags.count == 1)
     }
 
     @Test func marksTheWalletForRecoveryWhenTheTrustedKeyDies() async throws {
@@ -224,12 +229,13 @@ struct WalletDeviceSignerFixtureTests {
         }
         #expect(await wallet.needsRecovery())
 
+        walletService.removeSignerResult = try removalTransaction()
         try await wallet.recover()
 
         let newLocator = try #require(await wallet.localDeviceSigner())
         guard case .device(let newPublicKey) = newLocator else { Issue.record("expected a device locator"); return }
         #expect(newLocator != oldLocator)
-        #expect(walletService.removeSignerCallCount == 0)
+        #expect(walletService.getWalletSignerLocators == [])
         #expect(await wallet.needsRecovery() == false)
         let (_, signature) = try await deviceApproval(of: wallet, locator: newLocator)
         #expect(P256SignatureCheck.verifies(
@@ -270,7 +276,7 @@ struct WalletDeviceSignerFixtureTests {
 
         _ = try await wallet.removeSigner(locator: locator)
 
-        #expect(store.tags.isEmpty)
+        #expect(keyTags.isEmpty)
         #expect(await wallet.localDeviceSigner() == nil)
     }
 
@@ -282,7 +288,7 @@ struct WalletDeviceSignerFixtureTests {
 
         _ = try await wallet.removeSigner(locator: locator)
 
-        #expect(store.tags.count == 1)
+        #expect(keyTags.count == 1)
         #expect(await wallet.localDeviceSigner() == locator)
     }
 
@@ -295,7 +301,7 @@ struct WalletDeviceSignerFixtureTests {
 
         _ = try await wallet.removeSigner(locator: locator)
 
-        #expect(store.tags.count == 1)
+        #expect(keyTags.count == 1)
         #expect(await wallet.localDeviceSigner() == locator)
     }
 
@@ -306,7 +312,7 @@ struct WalletDeviceSignerFixtureTests {
 
         _ = try await wallet.removeSigner(locator: .device(publicKey: "BAAA"))
 
-        #expect(store.tags.count == 1)
+        #expect(keyTags.count == 1)
         #expect(await wallet.localDeviceSigner() != nil)
     }
 }

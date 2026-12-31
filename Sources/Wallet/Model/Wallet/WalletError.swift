@@ -35,7 +35,8 @@ public enum WalletError: CrossmintError {
         /// ``Wallet/useRecoveryMethod(_:)`` also throws this for a signer that is not a recovery method
         /// of the wallet. The SDK raises this before it calls Crossmint.
         case invalidConfig = "INVALID_RECOVERY_CONFIG"
-        /// The list has more recovery signers than the chain allows.
+        /// The wallet has no room for the signer. The recovery method list has more signers than the chain allows,
+        /// or the wallet is full and ``Wallet/addSigner(_:signer:approvingMembers:prepareOnly:)`` cannot add one more.
         case signerLimitExceeded = "SIGNER_LIMIT_EXCEEDED"
         /// A signer in the request already holds another role on the wallet, for example a recovery
         /// signer passed to ``Wallet/addSigner(_:)``. Use a different signer.
@@ -183,7 +184,7 @@ extension WalletError.RecoveryConfigCode {
         case .invalidConfig:
             "Check the recovery methods that you pass."
         case .signerLimitExceeded:
-            "Pass fewer recovery signers."
+            "Pass fewer recovery signers, or remove a signer from the wallet before you add a new one."
         case .delegatedSignerConflict:
             "Use a signer that does not already hold another role on this wallet."
         case .signerRequired:

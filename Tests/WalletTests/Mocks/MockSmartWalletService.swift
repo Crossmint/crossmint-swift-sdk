@@ -34,6 +34,8 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
     var getWalletCallCount = 0
     var getWalletFixture: Data?
     var getWalletSignerLocators: [String]?
+    /// Extra JSON fields of a listed signer, by locator.
+    var getWalletSignerFields: [String: [String: Any]] = [:]
 
     func getWallet(_ request: GetMeWalletRequest) async throws(WalletError) -> WalletApiModel {
         getWalletCallCount += 1
@@ -47,7 +49,11 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
             throw WalletError.walletGeneric("not implemented")
         }
         do {
-            return try Self.walletModel(from: getWalletFixture, signerLocators: getWalletSignerLocators)
+            return try Self.walletModel(
+                from: getWalletFixture,
+                signerLocators: getWalletSignerLocators,
+                signerFields: getWalletSignerFields
+            )
         } catch {
             throw WalletError.walletGeneric("Failed to decode getWallet fixture: \(error)")
         }
@@ -62,6 +68,7 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
         AddDelegatedSignerResponse(chains: nil, transaction: nil)
     private var _getSignerResponses: [String: AddDelegatedSignerResponse] = [:]
     private var _getSignerError: WalletError?
+    private var _getSignerResultQueue: [AddDelegatedSignerResponse] = []
     private var _getSignerErrorLocators: Set<String> = []
     private var _getSignerCallCount = 0
     private var _getSignerLocators: [String] = []
@@ -148,7 +155,10 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
         if getSignerErrorLocators.contains(signerLocator) {
             throw WalletError.walletGeneric("getSigner failed")
         }
-        return getSignerResponses[signerLocator] ?? getSignerResult
+        let queued: AddDelegatedSignerResponse? = withGetSignerLock {
+            _getSignerResultQueue.isEmpty ? nil : _getSignerResultQueue.removeFirst()
+        }
+        return queued ?? getSignerResponses[signerLocator] ?? getSignerResult
     }
 
     private func withGetSignerLock<T>(_ body: () -> T) -> T {
@@ -161,6 +171,8 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
 
     var addSignerResult: AddDelegatedSignerResponse = AddDelegatedSignerResponse(chains: nil, transaction: nil)
     var addSignerError: WalletError?
+    /// Errors of the first calls, in order. Later calls use ``addSignerError``.
+    var addSignerErrors: [WalletError] = []
     var addSignerCallCount = 0
     var lastAddSignerEntry: DelegatedSignerEntry?
     var lastAddSignerDeployImmediately: Bool?
@@ -195,6 +207,9 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
         lastAddSignerEntry = entry
         lastAddSignerDeployImmediately = deployImmediately
         lastAddSignerApprover = approval?.approver
+        if !addSignerErrors.isEmpty {
+            throw addSignerErrors.removeFirst()
+        }
         if let addSignerError {
             throw addSignerError
         }
@@ -271,22 +286,6 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
         } catch {
             throw WalletError.walletGeneric("Failed to decode createWallet fixture: \(error)")
         }
-    }
-
-    /// Writes the given signer locators into the fixture wallet's config,
-    /// mirroring what the backend reports for a wallet with delegated signers.
-    static func walletModel(
-        from fixture: Data,
-        signerLocators: [String]?
-    ) throws -> WalletApiModel {
-        var json = try JSONSerialization.jsonObject(with: fixture) as? [String: Any] ?? [:]
-        if let signerLocators {
-            var config = json["config"] as? [String: Any] ?? [:]
-            config["delegatedSigners"] = signerLocators.map { ["locator": $0, "signer": $0] }
-            json["config"] = config
-        }
-        let patched = try JSONSerialization.data(withJSONObject: json)
-        return try DefaultJSONCoder().decode(WalletApiModel.self, from: patched)
     }
 
     // MARK: - fetchTransaction / signTransaction
@@ -371,7 +370,28 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
         guard let removeSignerResult else {
             throw TransactionError.transactionGeneric("not implemented")
         }
+        if removeSignerResult.toDomain().status == .success {
+            getWalletSignerLocators?.removeAll { $0 == signerLocator }
+        }
         return removeSignerResult
+    }
+
+    // MARK: - approvalActivity
+
+    /// The page that every page request of a history gets. A full page makes the history endless.
+    var approvalActivityPages: [ApprovalHistory: ApprovalActivityPage] = [:]
+    var approvalActivityError: WalletError?
+
+    func approvalActivity(
+        in history: ApprovalHistory,
+        chainType: ChainType,
+        page: Int,
+        perPage: Int
+    ) async throws(WalletError) -> ApprovalActivityPage {
+        if let approvalActivityError {
+            throw approvalActivityError
+        }
+        return approvalActivityPages[history] ?? ApprovalActivityPage(recordCount: 0, latestApprovals: [:])
     }
 
     // MARK: - addRecoveryMethod / removeRecoveryMethod
@@ -484,5 +504,34 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
 
     func listTransfers(_ params: ListTransfersQueryParams) async throws(WalletError) -> TransferListResult {
         throw WalletError.walletGeneric("not implemented")
+    }
+}
+
+extension MockSmartWalletService {
+    /// Writes the given signer locators into the fixture wallet's config,
+    /// mirroring what the backend reports for a wallet with delegated signers.
+    static func walletModel(
+        from fixture: Data,
+        signerLocators: [String]?,
+        signerFields: [String: [String: Any]] = [:]
+    ) throws -> WalletApiModel {
+        var json = try JSONSerialization.jsonObject(with: fixture) as? [String: Any] ?? [:]
+        if let signerLocators {
+            var config = json["config"] as? [String: Any] ?? [:]
+            config["delegatedSigners"] = signerLocators.map { locator in
+                ["locator": locator, "signer": locator].merging(signerFields[locator] ?? [:]) { _, field in field }
+            }
+            json["config"] = config
+        }
+        let patched = try JSONSerialization.data(withJSONObject: json)
+        return try DefaultJSONCoder().decode(WalletApiModel.self, from: patched)
+    }
+}
+
+extension MockSmartWalletService {
+    /// Responses of the first lookups, in order. Later lookups use the other results.
+    var getSignerResultQueue: [AddDelegatedSignerResponse] {
+        get { withGetSignerLock { _getSignerResultQueue } }
+        set { withGetSignerLock { _getSignerResultQueue = newValue } }
     }
 }
