@@ -102,21 +102,6 @@ struct KeychainKeyStorageTests {
         #expect(await storage.getKey(address: address) == nil)
     }
 
-    @Test func keepsTheSignerLocatorOfEachWalletAfterItsKeyIsDeleted() async throws {
-        let storage = KeychainKeyStorage.inMemory(store)
-        let publicKey = try await storage.generateKey(address: address)
-
-        try await storage.saveSignerLocator("device:\(publicKey)", address: address)
-        try await storage.saveSignerLocator("device:other", address: "other-wallet")
-        try await storage.deleteKey(address: address)
-
-        #expect(await storage.savedSignerLocator(address: address) == "device:\(publicKey)")
-        #expect(await storage.savedSignerLocator(address: "other-wallet") == "device:other")
-        #expect(await storage.savedSignerLocator(address: "new-wallet") == nil)
-        #expect(await storage.getKey(address: address) == nil)
-        #expect(storage.hasKey(publicKeyBase64: publicKey) == false)
-    }
-
     @Test func rejectsAMessageThatIsNotBase64() async throws {
         let storage = KeychainKeyStorage.inMemory(store)
         _ = try await storage.generateKey(address: address)

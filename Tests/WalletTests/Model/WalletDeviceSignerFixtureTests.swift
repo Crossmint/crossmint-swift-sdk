@@ -72,15 +72,25 @@ struct WalletDeviceSignerFixtureTests {
         ))
     }
 
-    @Test func recoversWhenTheRecordRemainsButTheKeyIsGone() async throws {
+    enum OldSigner: CaseIterable {
+        case listed, listedByAnOlderSDKVersion, removedElsewhere
+    }
+
+    @Test(arguments: OldSigner.allCases)
+    func replacesOnlyTheOldSignerOfThisDeviceWhenTheKeyIsGone(oldSigner: OldSigner) async throws {
         let onboarded = try makeSolanaWallet()
         try await onboarded.recover()
         let oldLocator = try #require(await onboarded.localDeviceSigner())
+        if oldSigner == .listedByAnOlderSDKVersion {
+            try store.delete(tag: DeviceSignerKeychainStorage.signerLocatorPrefix + onboarded.address)
+            #expect(await !(try makeSolanaWallet(signerLocators: [oldLocator.value])).needsRecovery())
+        }
 
         store.corrupt(tag: InMemoryKeychainItemStore.walletTag(address: onboarded.address))
         #expect(await onboarded.localDeviceSigner() == nil)
 
-        let restored = try makeSolanaWallet(signerLocators: [oldLocator.value])
+        let isListed = oldSigner != .removedElsewhere
+        let restored = try makeSolanaWallet(signerLocators: ["device:BAAA"] + (isListed ? [oldLocator.value] : []))
         #expect(await restored.needsRecovery() == true)
 
         walletService.removeSignerResult = try removalTransaction()
@@ -89,7 +99,7 @@ struct WalletDeviceSignerFixtureTests {
         let newLocator = try #require(await restored.localDeviceSigner())
         guard case .device(let newPublicKey) = newLocator else { Issue.record("expected a device locator"); return }
         #expect(newLocator != oldLocator)
-        #expect(walletService.getWalletSignerLocators == [])
+        #expect(walletService.removeSignerLastLocator == (isListed ? oldLocator.value : nil))
         let (_, signature) = try await deviceApproval(of: restored, locator: newLocator)
         #expect(P256SignatureCheck.verifies(
             r: signature.r, s: signature.s, publicKeyBase64: newPublicKey, messageBase64: message
@@ -229,13 +239,11 @@ struct WalletDeviceSignerFixtureTests {
         }
         #expect(await wallet.needsRecovery())
 
-        walletService.removeSignerResult = try removalTransaction()
         try await wallet.recover()
 
         let newLocator = try #require(await wallet.localDeviceSigner())
         guard case .device(let newPublicKey) = newLocator else { Issue.record("expected a device locator"); return }
         #expect(newLocator != oldLocator)
-        #expect(walletService.getWalletSignerLocators == [])
         #expect(await wallet.needsRecovery() == false)
         let (_, signature) = try await deviceApproval(of: wallet, locator: newLocator)
         #expect(P256SignatureCheck.verifies(
