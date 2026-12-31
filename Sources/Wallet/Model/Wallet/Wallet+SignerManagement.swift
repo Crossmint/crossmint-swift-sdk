@@ -66,15 +66,11 @@ extension Wallet {
     /// Until then, ``needsRecovery()`` stays `true`, and a later call returns the same transaction.
     ///
     /// After the new device signer is active, the SDK removes the old device signer of this device.
-    /// It finds the old one by the locator that it saved on this device. If the wallet has room for the new signer,
-    /// the SDK does not remove the signers of other devices.
     /// If the removal fails, recovery still succeeds, and the next call tries the removal again.
-    /// When a quorum approves the removal, the SDK returns the removal transaction for the members to approve.
     ///
-    /// If the wallet is at its signer limit, the SDK removes one device signer and tries the registration again.
-    /// It removes the old device signer of this device. If it does not find that one, it removes the device signer
-    /// that was active the longest time ago, which can be the signer of a different device.
-    /// If it cannot remove a device signer safely, or if a quorum approves the recovery, it removes nothing
+    /// If the wallet is at its signer limit, the SDK removes one device signer to make room: the old one of this
+    /// device, or else the one that was active the longest time ago, which can be the signer of a different device.
+    /// If it cannot do this safely, or if a quorum approves the recovery, it removes nothing
     /// and throws ``WalletError/RecoveryConfigCode/signerLimitExceeded``.
     ///
     /// If the wallet's provider does not support device signers, this returns without error
@@ -92,7 +88,8 @@ extension Wallet {
     private func recover(quorumCanApproveRemoval: Bool) async throws(WalletError) -> Transaction? {
         let outcome = await recoveryGate.run { [self] () async -> Result<Transaction?, WalletError> in
             do throws(WalletError) {
-                return .success(try await recoverOnce(quorumCanApproveRemoval: quorumCanApproveRemoval))
+                if let registration = try await recoverOnce() { return .success(registration) }
+                return .success(await replaceSavedDeviceSigner(quorumCanApprove: quorumCanApproveRemoval))
             } catch {
                 return .failure(error)
             }
@@ -100,7 +97,7 @@ extension Wallet {
         return try outcome.get()
     }
 
-    private func recoverOnce(quorumCanApproveRemoval: Bool) async throws(WalletError) -> Transaction? {
+    private func recoverOnce() async throws(WalletError) -> Transaction? {
         Logger.smartWallet.info(LogEvents.walletRecoverStart)
         await signerInitializationTask?.value
         if _deviceSignerUnsupported {
@@ -110,7 +107,7 @@ extension Wallet {
         }
         guard _needsRecovery, !_deviceSignerApproved else {
             Logger.smartWallet.info(LogEvents.walletRecoverSkipped)
-            return await replaceSavedDeviceSigner(quorumCanApprove: quorumCanApproveRemoval)
+            return nil
         }
         guard let storage = deviceSignerKeyStorage else {
             let error = WalletError.walletGeneric("No device signer configured on this wallet")
@@ -126,24 +123,17 @@ extension Wallet {
         case .awaitingApproval(let transaction):
             guard await pendingDeviceKeyWasAbandoned(before: transaction) else { return transaction }
             await discardPendingDeviceKey()
-            return try await registerReplacementDeviceKey(
-                storage: storage,
-                quorumCanApproveRemoval: quorumCanApproveRemoval
-            )
+            return try await registerReplacementDeviceKey(storage: storage)
         case .activated:
             Logger.smartWallet.info(LogEvents.walletRecoverSuccess)
-            return await replaceSavedDeviceSigner(quorumCanApprove: quorumCanApproveRemoval)
+            return nil
         case .none:
-            return try await registerReplacementDeviceKey(
-                storage: storage,
-                quorumCanApproveRemoval: quorumCanApproveRemoval
-            )
+            return try await registerReplacementDeviceKey(storage: storage)
         }
     }
 
     private func registerReplacementDeviceKey(
-        storage: any DeviceSignerKeyStorage,
-        quorumCanApproveRemoval: Bool
+        storage: any DeviceSignerKeyStorage
     ) async throws(WalletError) -> Transaction? {
         do {
             let approver = try await authorizingRecovery()
@@ -159,7 +149,7 @@ extension Wallet {
             Logger.smartWallet.error(LogEvents.walletRecoverError, attributes: ["error": "\(error)"])
             throw error
         }
-        return await replaceSavedDeviceSigner(quorumCanApprove: quorumCanApproveRemoval)
+        return nil
     }
 
     private func registerWithinSignerLimit(
@@ -433,6 +423,7 @@ extension Wallet {
 
     internal func initDefaultSigner(delegatedSigners: [WalletSignerConfigApiModel]) async {
         guard let storage = deviceSignerKeyStorage, !_deviceSignerUnsupported else { return }
+        await saveDeviceSignerIfNoneSaved()
 
         switch delegatedSigners.count {
         case 0:
@@ -440,18 +431,15 @@ extension Wallet {
             _needsRecovery = true
         case 1:
             guard case .device = delegatedSigners[0].locator else { return }
-            if let publicKeyBase64 = await storage.getKey(address: address) {
+            if await storage.getKey(address: address) != nil {
                 _deviceSignerApproved = true
-                await saveSignerLocator(ofKey: publicKeyBase64, listedIn: delegatedSigners, storage: storage)
             } else {
                 _needsRecovery = true
                 _deviceKeyLost = true
             }
         default:
-            guard delegatedSigners.contains(where: { $0.locator.isDevice }) else { return }
-            if let publicKeyBase64 = await storage.getKey(address: address) {
-                await saveSignerLocator(ofKey: publicKeyBase64, listedIn: delegatedSigners, storage: storage)
-            } else {
+            let registersADevice = delegatedSigners.contains { $0.locator.isDevice }
+            if registersADevice, await storage.getKey(address: address) == nil {
                 _needsRecovery = true
                 _deviceKeyLost = true
             }
@@ -459,16 +447,6 @@ extension Wallet {
     }
 
     // MARK: - Private helpers
-
-    private func saveSignerLocator(
-        ofKey publicKeyBase64: String,
-        listedIn signers: [WalletSignerConfigApiModel],
-        storage: any DeviceSignerKeyStorage
-    ) async {
-        let locator = DevicePublicKey(publicKeyBase64: publicKeyBase64)?.locator
-        guard signers.contains(where: { $0.locator == locator }) else { return }
-        await deviceSignerService.saveFirstSignerLocator(ofKey: publicKeyBase64, in: storage)
-    }
 
     private func activateDeviceSigner() async throws(WalletError) {
         if _deviceSignerUnsupported {

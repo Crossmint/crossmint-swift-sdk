@@ -144,13 +144,13 @@ public final class DefaultSmartWalletService: SmartWalletService {
         try await walletService.getSigner(signerLocator, chainType: chainType)
     }
 
-    public func approvalActivity(
+    public func approvals(
         in history: ApprovalHistory,
         chainType: ChainType,
         page: Int,
         perPage: Int
-    ) async throws(WalletError) -> ApprovalActivityPage {
-        try await walletService.approvalActivity(in: history, chainType: chainType, page: page, perPage: perPage)
+    ) async throws(WalletError) -> [Transaction.Approvals?] {
+        try await walletService.approvals(in: history, chainType: chainType, page: page, perPage: perPage)
     }
 
     public func addRecoveryMethod(

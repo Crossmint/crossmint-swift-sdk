@@ -6,7 +6,6 @@
 //
 
 import CrossmintCommonTypes
-import DeviceSigner
 import Foundation
 import Logger
 
@@ -14,43 +13,33 @@ private let historyRecordsPerPage = 50
 private let historyMaxPages = 4
 private let activationMaxChecks = 30
 
-private enum DeviceSignerRemoval {
-    case removed
-    case awaitingMembers(Transaction)
-    case failed
-}
-
 extension Wallet {
+    func saveDeviceSignerIfNoneSaved() async {
+        guard await deviceSignerKeyStorage?.savedSignerLocator(address: address) == nil,
+              let current = await localDeviceSigner() else { return }
+        await saveDeviceSigner(current)
+    }
+
     func replaceSavedDeviceSigner(quorumCanApprove: Bool) async -> Transaction? {
-        guard let storage = deviceSignerKeyStorage,
-              let saved = await savedDeviceSigner(),
+        await saveDeviceSignerIfNoneSaved()
+        guard let saved = await deviceSignerKeyStorage?.savedSignerLocator(address: address),
               let current = await localDeviceSigner(),
-              saved != current else { return nil }
-        let approver: RecoveryApprover
+              saved != current.value else { return nil }
         do {
-            guard let listed = try await listedDeviceSigners().first(where: { $0.locator == saved }) else {
-                await deviceSignerService.saveSignerLocator(current, in: storage)
-                return nil
+            var removal: Transaction?
+            if let old = try await listedDeviceSigners().first(where: { $0.locator.value == saved }) {
+                guard isOnThisChain(old) else { return nil }
+                let approver = try await authorizingRecovery()
+                guard quorumCanApprove || !approver.isQuorum else { return nil }
+                guard try await becomesActive(current) else {
+                    throw WalletError.walletGeneric("The new device signer is not active.")
+                }
+                removal = try await removeDeviceSigner(old.locator, approver: approver)
             }
-            guard listed.registration?.covers(chain) ?? true else { return nil }
-            approver = try await authorizingRecovery()
-            guard quorumCanApprove || !approver.isQuorum else { return nil }
-            guard try await becomesActive(current) else {
-                logRemovalFailure(of: saved, reason: "The new device signer is not active.")
-                return nil
-            }
+            await saveDeviceSigner(current)
+            return removal?.status == .success ? nil : removal
         } catch {
-            logRemovalFailure(of: saved, reason: "\(error)")
-            return nil
-        }
-        switch await removeDeviceSigner(saved, approver: approver) {
-        case .removed:
-            await deviceSignerService.saveSignerLocator(current, in: storage)
-            return nil
-        case .awaitingMembers(let removal):
-            await deviceSignerService.saveSignerLocator(current, in: storage)
-            return removal
-        case .failed:
+            logRemovalFailure(error)
             return nil
         }
     }
@@ -58,27 +47,36 @@ extension Wallet {
     func makeRoomForDeviceSigner(approver: RecoveryApprover) async -> Bool {
         Logger.smartWallet.info(LogEvents.walletRecoverSignerLimitReached)
         guard !approver.isQuorum else { return false }
-        let expendable: SignerLocator?
         do {
-            expendable = try await expendableDeviceSigner()
+            guard let expendable = try await expendableDeviceSigner() else { return false }
+            _ = try await removeDeviceSigner(expendable, approver: approver)
+            return true
         } catch {
-            Logger.smartWallet.warning(LogEvents.walletRecoverStaleSignerRemovalFailed, attributes: [
-                "error": "\(error)"
-            ])
+            logRemovalFailure(error)
             return false
         }
-        guard let expendable,
-              case .removed = await removeDeviceSigner(expendable, approver: approver) else { return false }
-        return true
     }
 
-    private func savedDeviceSigner() async -> SignerLocator? {
-        await deviceSignerKeyStorage?.savedSignerLocator(address: address).map { SignerLocator(orUnknown: $0) }
+    private func saveDeviceSigner(_ locator: SignerLocator) async {
+        do {
+            try await deviceSignerKeyStorage?.saveSignerLocator(locator.value, address: address)
+        } catch {
+            Logger.smartWallet.warning(LogEvents.walletRecoverSaveSignerLocatorError, attributes: ["error": "\(error)"])
+        }
+    }
+
+    private func logRemovalFailure(_ error: any Error) {
+        Logger.smartWallet.warning(LogEvents.walletRecoverStaleSignerRemovalFailed, attributes: ["error": "\(error)"])
     }
 
     private func listedDeviceSigners() async throws(WalletError) -> [WalletSignerConfigApiModel] {
         let model = try await smartWalletService.getWallet(GetMeWalletRequest(chainType: chain.chainType))
         return (model.config.signers ?? []).filter(\.locator.isDevice)
+    }
+
+    private func isOnThisChain(_ signer: WalletSignerConfigApiModel) -> Bool {
+        guard let registration = signer.registration else { return true }
+        return registration.registrationStatus(chainType: chain.chainType, chainName: chain.name) != nil
     }
 
     private func becomesActive(_ locator: SignerLocator) async throws -> Bool {
@@ -96,75 +94,59 @@ extension Wallet {
         return false
     }
 
-    private func removeDeviceSigner(
-        _ locator: SignerLocator,
-        approver: RecoveryApprover
-    ) async -> DeviceSignerRemoval {
-        let removal: Transaction
-        do {
-            removal = try await removeSigner(
-                locator: locator,
-                signer: approver.locator,
-                approvingMembers: approver.approvingMembers
-            )
-        } catch {
-            logRemovalFailure(of: locator, reason: "\(error)")
-            return .failed
-        }
+    private func removeDeviceSigner(_ locator: SignerLocator, approver: RecoveryApprover) async throws -> Transaction {
+        let removal = try await removeSigner(
+            locator: locator,
+            signer: approver.locator,
+            approvingMembers: approver.approvingMembers
+        )
         switch removal.status {
         case .success:
             Logger.smartWallet.info(LogEvents.walletRecoverStaleSignerRemoved, attributes: [
                 "locator": locator.logValue
             ])
-            return .removed
         case .pending where approver.isQuorum, .awaitingApproval where approver.isQuorum:
-            return .awaitingMembers(removal)
+            break
         case .pending, .awaitingApproval, .failed, .cancelled:
-            logRemovalFailure(of: locator, reason: removal.status.rawValue)
-            return .failed
+            throw WalletError.walletGeneric("The removal of the device signer is \(removal.status.rawValue).")
         }
-    }
-
-    private func logRemovalFailure(of locator: SignerLocator, reason: String) {
-        Logger.smartWallet.warning(LogEvents.walletRecoverStaleSignerRemovalFailed, attributes: [
-            "locator": locator.logValue,
-            "error": reason
-        ])
+        return removal
     }
 
     private func expendableDeviceSigner() async throws(WalletError) -> SignerLocator? {
-        let candidates = try await listedDeviceSigners().filter { $0.registration?.covers(chain) ?? true }
-        if let saved = await savedDeviceSigner(), candidates.contains(where: { $0.locator == saved }) {
-            return saved
-        }
-        guard !candidates.isEmpty else { return nil }
+        let candidates = try await listedDeviceSigners().filter(isOnThisChain)
+        let saved = await deviceSignerKeyStorage?.savedSignerLocator(address: address)
+        if let old = candidates.first(where: { $0.locator.value == saved }) { return old.locator }
         guard candidates.allSatisfy({ $0.registration != nil }) else {
             throw .walletGeneric("Could not read when each device signer was registered.")
         }
-        let latestApprovals = try await latestApprovals()
-        let lastActive = { (signer: WalletSignerConfigApiModel) -> Date in
-            max(signer.registration?.latest ?? .distantPast, latestApprovals[signer.locator] ?? .distantPast)
+        var lastActive = try await latestApprovals(in: .transactions)
+        if chain.chainType == .evm {
+            lastActive.merge(try await latestApprovals(in: .signatures), uniquingKeysWith: max)
         }
-        return candidates.min { lastActive($0) < lastActive($1) }?.locator
-    }
-
-    private func latestApprovals() async throws(WalletError) -> [SignerLocator: Date] {
-        let transactions = try await latestApprovals(in: .transactions)
-        guard chain.chainType == .evm else { return transactions }
-        return transactions.merging(try await latestApprovals(in: .signatures), uniquingKeysWith: max)
+        for candidate in candidates {
+            let registration = candidate.registration
+            let registeredAt = registration?.transaction?.createdAt ?? registration?.chains?[chain.name]?.createdAt
+            lastActive[candidate.locator] = [lastActive[candidate.locator], registeredAt].compactMap { $0 }.max()
+        }
+        return candidates.map(\.locator).min {
+            lastActive[$0] ?? .distantPast < lastActive[$1] ?? .distantPast
+        }
     }
 
     private func latestApprovals(in history: ApprovalHistory) async throws(WalletError) -> [SignerLocator: Date] {
         var latest: [SignerLocator: Date] = [:]
         for page in 1...historyMaxPages {
-            let activity = try await smartWalletService.approvalActivity(
-                in: history,
-                chainType: chain.chainType,
-                page: page,
-                perPage: historyRecordsPerPage
+            let records = try await smartWalletService.approvals(
+                in: history, chainType: chain.chainType, page: page, perPage: historyRecordsPerPage
             )
-            latest.merge(activity.latestApprovals, uniquingKeysWith: max)
-            if activity.recordCount < historyRecordsPerPage { return latest }
+            for approvals in records.compactMap({ $0 }) {
+                for approval in approvals.submitted + approvals.quorums.flatMap(\.submitted) {
+                    let signer = SignerLocator(orUnknown: approval.signer)
+                    latest[signer] = max(latest[signer] ?? .distantPast, approval.submittedAt)
+                }
+            }
+            if records.count < historyRecordsPerPage { return latest }
         }
         throw .walletGeneric("The wallet has too many \(history.rawValue) to find the least recently active device.")
     }

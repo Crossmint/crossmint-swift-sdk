@@ -25,22 +25,6 @@ extension Endpoint {
         )
     }
 
-    static func approvalHistory(
-        _ history: ApprovalHistory,
-        chainType: ChainType,
-        page: Int,
-        perPage: Int
-    ) -> Endpoint {
-        Endpoint(
-            path: "/2025-06-09/wallets/me:\(chainType.rawValue)/\(history.rawValue)",
-            method: .get,
-            queryItems: [
-                .init(name: "page", value: "\(page)"),
-                .init(name: "perPage", value: "\(perPage)")
-            ]
-        )
-    }
-
     static func removeSigner(
         chainType: ChainType,
         encodedLocator: String,

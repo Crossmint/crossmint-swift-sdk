@@ -139,24 +139,6 @@ final class DeviceSignerService: Sendable {
             Logger.smartWallet.error(LogEvents.walletRegisterDeviceSignerError, attributes: ["error": "\(error)"])
             throw WalletError.walletGeneric("Failed to persist device key: \(error)")
         }
-        await saveFirstSignerLocator(ofKey: publicKeyBase64, in: storage)
-    }
-
-    func saveFirstSignerLocator(ofKey publicKeyBase64: String, in storage: any DeviceSignerKeyStorage) async {
-        guard await storage.savedSignerLocator(address: address) == nil,
-              let locator = DevicePublicKey(publicKeyBase64: publicKeyBase64)?.locator else { return }
-        await saveSignerLocator(locator, in: storage)
-    }
-
-    func saveSignerLocator(_ locator: SignerLocator, in storage: any DeviceSignerKeyStorage) async {
-        do {
-            try await storage.saveSignerLocator(locator.value, address: address)
-        } catch {
-            Logger.smartWallet.warning(LogEvents.walletRecoverSaveSignerLocatorError, attributes: [
-                "locator": locator.logValue,
-                "error": "\(error)"
-            ])
-        }
     }
 
     func ensureRegistered(

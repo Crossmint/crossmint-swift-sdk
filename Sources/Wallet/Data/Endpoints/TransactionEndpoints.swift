@@ -38,9 +38,14 @@ extension Endpoint {
         )
     }
 
-    static func listTransactions(chainType: ChainType, page: Int, perPage: Int) -> Endpoint {
+    static func listTransactions(
+        history: ApprovalHistory = .transactions,
+        chainType: ChainType,
+        page: Int,
+        perPage: Int
+    ) -> Endpoint {
         Endpoint(
-            path: "/2025-06-09/wallets/me:\(chainType.rawValue)/transactions",
+            path: "/2025-06-09/wallets/me:\(chainType.rawValue)/\(history.rawValue)",
             method: .get,
             queryItems: [
                 .init(name: "page", value: "\(page)"),

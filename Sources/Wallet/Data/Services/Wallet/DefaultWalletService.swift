@@ -172,18 +172,18 @@ struct DefaultWalletService: WalletService {
         return result
     }
 
-    func approvalActivity(
+    func approvals(
         in history: ApprovalHistory,
         chainType: ChainType,
         page: Int,
         perPage: Int
-    ) async throws(WalletError) -> ApprovalActivityPage {
+    ) async throws(WalletError) -> [Transaction.Approvals?] {
         let data = try await crossmintService.executeRequestForRawData(
-            .approvalHistory(history, chainType: chainType, page: page, perPage: perPage),
+            .listTransactions(history: history, chainType: chainType, page: page, perPage: perPage),
             errorType: WalletError.self
         )
         do {
-            return try jsonCoder.decode(ApprovalHistoryApiModel.self, from: data).toDomain
+            return try jsonCoder.decode(ApprovalHistoryApiModel.self, from: data).approvals
         } catch {
             throw .walletGeneric("Failed to decode the approvals of the wallet \(history.rawValue): \(error)")
         }

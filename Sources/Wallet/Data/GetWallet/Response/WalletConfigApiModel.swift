@@ -6,7 +6,7 @@ struct WalletSignerConfigApiModel: Decodable, Sendable {
     let locator: SignerLocator
     let name: String?
     let quorum: QuorumSignerData?
-    let registration: SignerRegistrationRecord?
+    let registration: AddDelegatedSignerResponse?
 
     private enum CodingKeys: String, CodingKey {
         case locator, name, type
@@ -16,38 +16,13 @@ struct WalletSignerConfigApiModel: Decodable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         locator = try container.decode(SignerLocator.self, forKey: .locator)
         name = try container.decodeIfPresent(String.self, forKey: .name)
-        registration = try? SignerRegistrationRecord(from: decoder)
+        registration = try? AddDelegatedSignerResponse(from: decoder)
         let type = try container.decodeIfPresent(String.self, forKey: .type)
         if type == AdminSignerDataType.quorum.rawValue {
             quorum = try QuorumSignerApiModel(from: decoder).toDomain as? QuorumSignerData
         } else {
             quorum = nil
         }
-    }
-}
-
-struct SignerRegistrationRecord: Decodable, Sendable {
-    private struct Entry: Decodable {
-        let createdAt: ApiTimestamp?
-    }
-
-    private let chainNames: Set<String>
-    let latest: Date?
-
-    private enum CodingKeys: String, CodingKey {
-        case transaction, chains
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let transaction = try container.decodeIfPresent(Entry.self, forKey: .transaction)
-        let chains = try container.decodeIfPresent([String: Entry].self, forKey: .chains) ?? [:]
-        chainNames = Set(chains.keys)
-        latest = (chains.values.map(\.createdAt) + [transaction?.createdAt]).compactMap { $0?.date }.max()
-    }
-
-    func covers(_ chain: Chain) -> Bool {
-        chain.chainType != .evm || chainNames.isEmpty || chainNames.contains(chain.name)
     }
 }
 

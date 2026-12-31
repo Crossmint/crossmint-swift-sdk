@@ -117,25 +117,32 @@ struct WalletDeviceSignerReplacementTests {
             walletService.addSignerErrors = [SIGNER_LIMIT]
         }
 
-        private func activity(_ dates: [String: TimeInterval], recordCount: Int = 1) -> ApprovalActivityPage {
-            ApprovalActivityPage(
-                recordCount: recordCount,
-                latestApprovals: Dictionary(uniqueKeysWithValues: dates.map {
-                    (SignerLocator(orUnknown: $0.key), Date(timeIntervalSince1970: $0.value))
-                })
-            )
+        private func approvals(
+            _ dates: [(String, TimeInterval)],
+            throughAQuorum: Bool = false
+        ) -> [Transaction.Approvals?] {
+            dates.map { signer, date in
+                let submitted = Transaction.Approvals.Submitted(
+                    signature: "", submittedAt: Date(timeIntervalSince1970: date), signer: signer, message: ""
+                )
+                guard throughAQuorum else { return Transaction.Approvals(pending: [], submitted: [submitted]) }
+                return Transaction.Approvals(pending: [], submitted: [], quorums: [
+                    .init(signer: .quorum(id: "1"), threshold: 1, remaining: 0, pending: [], submitted: [submitted])
+                ])
+            }
         }
 
         private func registered(_ dates: [String: TimeInterval], on chain: String? = nil) -> [String: [String: Any]] {
             dates.mapValues { date in
-                let entry = ["createdAt": date * 1_000]
+                let createdAt = Date(timeIntervalSince1970: date).ISO8601Format()
+                let entry = ["id": "registration", "status": "success", "createdAt": createdAt]
                 return chain.map { ["chains": [$0: entry]] } ?? ["transaction": entry]
             }
         }
 
         @Test func removesTheOldSignerOfThisDeviceBeforeALessActiveOne() async throws {
             let wallet = try phone.loadWallet(listing: [IDLE_DEVICE, OLD_DEVICE], saved: OLD_DEVICE)
-            walletService.approvalActivityPages[.transactions] = activity([OLD_DEVICE: 9_000])
+            walletService.approvalPages[.transactions] = approvals([(OLD_DEVICE, 9_000)])
 
             try await wallet.recover()
 
@@ -144,18 +151,18 @@ struct WalletDeviceSignerReplacementTests {
         }
 
         @Test(arguments: [
-            (registrations: [:], approvals: [IDLE_DEVICE: 1_000, ACTIVE_DEVICE: 2_000]),
-            (registrations: [:], approvals: [ACTIVE_DEVICE: 2_000]),
-            (registrations: [IDLE_DEVICE: 1_000, ACTIVE_DEVICE: 9_000], approvals: [IDLE_DEVICE: 5_000])
-        ] as [(registrations: [String: TimeInterval], approvals: [String: TimeInterval])])
+            (registrations: [:], approvals: [(ACTIVE_DEVICE, 2_000), (IDLE_DEVICE, 1_000), (ACTIVE_DEVICE, 500)]),
+            (registrations: [:], approvals: [(ACTIVE_DEVICE, 2_000)]),
+            (registrations: [IDLE_DEVICE: 1_000, ACTIVE_DEVICE: 9_000], approvals: [(IDLE_DEVICE, 5_000)])
+        ] as [(registrations: [String: TimeInterval], approvals: [(String, TimeInterval)])], [false, true])
         func removesTheLeastRecentlyActiveDeviceSigner(
-            registrations: [String: TimeInterval],
-            approvals: [String: TimeInterval]
+            activity: (registrations: [String: TimeInterval], approvals: [(String, TimeInterval)]),
+            throughAQuorum: Bool
         ) async throws {
             let wallet = try phone.loadWallet(
-                listing: [PASSKEY, ACTIVE_DEVICE, IDLE_DEVICE], fields: registered(registrations)
+                listing: [PASSKEY, ACTIVE_DEVICE, IDLE_DEVICE], fields: registered(activity.registrations)
             )
-            walletService.approvalActivityPages[.transactions] = activity(approvals)
+            walletService.approvalPages[.transactions] = approvals(activity.approvals, throughAQuorum: throughAQuorum)
 
             try await wallet.recover()
 
@@ -172,7 +179,7 @@ struct WalletDeviceSignerReplacementTests {
                     .merging(otherChainFields) { $1 },
                 saved: OLD_DEVICE
             )
-            walletService.approvalActivityPages[.signatures] = activity([ACTIVE_DEVICE: 4_000])
+            walletService.approvalPages[.signatures] = approvals([(ACTIVE_DEVICE, 4_000)])
 
             try await wallet.recover()
 
@@ -189,14 +196,14 @@ struct WalletDeviceSignerReplacementTests {
                 fixture: obstacle == .quorumApproval ? "WalletSolanaQuorum" : "WalletSolanaEmail",
                 listing: [IDLE_DEVICE, ACTIVE_DEVICE],
                 fields: obstacle == .unreadableRegistration
-                    ? [IDLE_DEVICE: ["transaction": ["createdAt": "yesterday"]]]
+                    ? [IDLE_DEVICE: ["transaction": ["id": "registration", "createdAt": "yesterday"]]]
                     : [:]
             )
             switch obstacle {
             case .unreadableHistory:
-                walletService.approvalActivityError = .walletGeneric("Failed to decode")
+                walletService.approvalsError = .walletGeneric("Failed to decode")
             case .longHistory:
-                walletService.approvalActivityPages[.transactions] = activity([ACTIVE_DEVICE: 1_000], recordCount: 50)
+                walletService.approvalPages[.transactions] = Array(repeating: nil, count: 50)
             case .failedRemoval:
                 walletService.removeSignerError = .transactionGeneric("offline")
             case .unreadableRegistration, .quorumApproval:

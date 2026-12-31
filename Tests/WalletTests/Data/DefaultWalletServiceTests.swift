@@ -63,63 +63,15 @@ struct DefaultWalletServiceTests {
     }
 
     @Test
-    func requestsTheAskedPageOfTheApprovalHistory() async throws {
+    func failsWhenAnApprovalOfTheSignatureHistoryCannotBeRead() async throws {
         let router = HTTPFixtureRouter()
-        let service = try makeService(body: Data(#"{"signatures": []}"#.utf8), router: router)
-
-        _ = try await service.approvalActivity(in: .signatures, chainType: .evm, page: 2, perPage: 50)
-
-        let url = try #require(router.lastRequest?.url)
-        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
-        #expect(url.path.hasSuffix("/wallets/me:evm/signatures"))
-        #expect(Set(query) == [URLQueryItem(name: "page", value: "2"), URLQueryItem(name: "perPage", value: "50")])
-    }
-
-    @Test
-    func readsTheLatestApprovalOfEachSignerAndQuorumMember() async throws {
-        let body = Data(
-            """
-            {"transactions": [
-                {"approvals": {
-                    "pending": [{"signer": "quorum:1", "quorumApprovals": {"submitted": [
-                        {"member": "device:pending-quorum", "submittedAt": 3000}
-                    ]}}],
-                    "submitted": [
-                        {"signer": "device:phone", "submittedAt": 1000},
-                        {"signer": "quorum:1", "quorumApprovals": {"submitted": [
-                            {"member": "device:approved-quorum", "submittedAt": 4000}
-                        ]}}
-                    ]
-                }},
-                {"approvals": {"submitted": [{"signer": "device:phone", "submittedAt": "2025-10-16T10:01:00.000Z"}]}},
-                {"approvals": {"submitted": [{"signer": "device:phone", "submittedAt": 2000}]}},
-                {"id": "without approvals"}
-            ]}
-            """.utf8
-        )
-        let service = try makeService(body: body)
-
-        let page = try await service.approvalActivity(in: .transactions, chainType: .solana, page: 1, perPage: 50)
-
-        #expect(page.recordCount == 4)
-        #expect(page.latestApprovals == [
-            .device(publicKey: "phone"): Date(timeIntervalSince1970: 1_760_608_860),
-            .device(publicKey: "pending-quorum"): Date(timeIntervalSince1970: 3),
-            .device(publicKey: "approved-quorum"): Date(timeIntervalSince1970: 4)
-        ])
-    }
-
-    @Test(arguments: [
-        #"{"signer": "device:phone"}"#,
-        #"{"quorumApprovals": {"submitted": [{"submittedAt": 1000}]}}"#
-    ])
-    func failsWhenAnApprovalOfTheHistoryCannotBeRead(approval: String) async throws {
-        let body = Data(#"{"transactions": [{"approvals": {"submitted": [\#(approval)]}}]}"#.utf8)
-        let service = try makeService(body: body)
+        let body = Data(#"{"signatures": [{}, {"approvals": {"pending": [], "submitted": [{}]}}]}"#.utf8)
+        let service = try makeService(body: body, router: router)
 
         await #expect(throws: WalletError.self) {
-            try await service.approvalActivity(in: .transactions, chainType: .solana, page: 1, perPage: 50)
+            try await service.approvals(in: .signatures, chainType: .evm, page: 1, perPage: 50)
         }
+        #expect(router.lastRequest?.url?.path.hasSuffix("/wallets/me:evm/signatures") == true)
     }
 
     @Test

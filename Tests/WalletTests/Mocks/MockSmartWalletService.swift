@@ -376,22 +376,22 @@ final class MockSmartWalletService: SmartWalletService, @unchecked Sendable {
         return removeSignerResult
     }
 
-    // MARK: - approvalActivity
+    // MARK: - approvals
 
     /// The page that every page request of a history gets. A full page makes the history endless.
-    var approvalActivityPages: [ApprovalHistory: ApprovalActivityPage] = [:]
-    var approvalActivityError: WalletError?
+    var approvalPages: [ApprovalHistory: [Transaction.Approvals?]] = [:]
+    var approvalsError: WalletError?
 
-    func approvalActivity(
+    func approvals(
         in history: ApprovalHistory,
         chainType: ChainType,
         page: Int,
         perPage: Int
-    ) async throws(WalletError) -> ApprovalActivityPage {
-        if let approvalActivityError {
-            throw approvalActivityError
+    ) async throws(WalletError) -> [Transaction.Approvals?] {
+        if let approvalsError {
+            throw approvalsError
         }
-        return approvalActivityPages[history] ?? ApprovalActivityPage(recordCount: 0, latestApprovals: [:])
+        return approvalPages[history] ?? []
     }
 
     // MARK: - addRecoveryMethod / removeRecoveryMethod
