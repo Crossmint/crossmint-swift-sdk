@@ -203,6 +203,14 @@ public final class SecureEnclaveKeyStorage: DeviceSignerKeyStorage {
         keychain.hasMatchingKey(publicKeyBase64: publicKeyBase64, reconstructPublicKey: publicKeyBase64(of:))
     }
 
+    public func saveSignerLocator(_ locator: String, address: String) async throws(DeviceSignerError) {
+        try keychain.saveSignerLocator(locator, address: address)
+    }
+
+    public func savedSignerLocator(address: String) async -> String? {
+        keychain.savedSignerLocator(address: address)
+    }
+
     // MARK: - Private helper
 
     private func publicKeyBase64(of item: KeychainItem) -> String? {

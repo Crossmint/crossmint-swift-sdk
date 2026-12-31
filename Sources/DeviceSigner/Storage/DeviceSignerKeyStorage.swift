@@ -93,6 +93,28 @@ public protocol DeviceSignerKeyStorage: Sendable {
     /// - Parameter publicKeyBase64: The base64-encoded public key.
     func hasKey(publicKeyBase64: String) -> Bool
 
+    /// Saves the locator of the device signer that this device registered on a wallet.
+    ///
+    /// After this device loses its key, the SDK reads the locator to find the old device signer and remove it.
+    /// The locator contains only public data. It is not a secret.
+    /// Keep the locator when ``deleteKey(address:)`` deletes the key.
+    ///
+    /// The default implementation does nothing. Then the SDK does not know the old device signer of this device.
+    ///
+    /// - Parameters:
+    ///   - locator: The locator of the device signer, for example `"device:<pubkey>"`.
+    ///   - address: The wallet address of the device signer.
+    func saveSignerLocator(_ locator: String, address: String) async throws(DeviceSignerError)
+
+    /// Returns the locator that ``saveSignerLocator(_:address:)`` saved for a wallet address.
+    ///
+    /// The locator contains only public data. It is not a secret.
+    /// The default implementation returns `nil`.
+    ///
+    /// - Parameter address: The wallet address of the device signer.
+    /// - Returns: The saved locator, or `nil` if there is no saved locator.
+    func savedSignerLocator(address: String) async -> String?
+
     /// A human-readable name for this device, used to label the device signer in the API.
     @MainActor var deviceName: String { get }
 }
@@ -109,6 +131,12 @@ extension DeviceSignerKeyStorage {
         "Unknown Device"
         #endif
     }
+}
+
+extension DeviceSignerKeyStorage {
+    public func saveSignerLocator(_ locator: String, address: String) async throws(DeviceSignerError) {}
+
+    public func savedSignerLocator(address: String) async -> String? { nil }
 }
 
 extension DeviceSignerKeyStorage {

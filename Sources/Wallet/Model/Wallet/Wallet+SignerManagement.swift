@@ -36,7 +36,9 @@ extension Wallet {
     ///     Then approve it with ``approve(transactionId:)``. Solana and Stellar wallets only.
     /// - Returns: With `prepareOnly`, or when a quorum approves, the transaction that adds the signer.
     ///   Otherwise `nil`.
-    /// - Throws: ``WalletError`` if registration fails.
+    /// - Throws: ``WalletError/recoveryConfigRejected(code:message:)`` with
+    ///   ``WalletError/RecoveryConfigCode/signerLimitExceeded`` if the wallet has no room for a new signer.
+    ///   A different ``WalletError`` if registration fails for another reason.
     @discardableResult
     public func addSigner(
         _ config: SignerConfig,
@@ -63,17 +65,31 @@ extension Wallet {
     /// and returns the transaction. Each member then approves it with ``approve(transactionId:)``.
     /// Until then, ``needsRecovery()`` stays `true`, and a later call returns the same transaction.
     ///
+    /// After the new device signer is active, the SDK removes the old device signer of this device.
+    /// If the removal fails, recovery still succeeds, and the next call tries the removal again.
+    ///
+    /// If the wallet is at its signer limit, the SDK removes one device signer to make room: the old one of this
+    /// device, or else the one that was active the longest time ago, which can be the signer of a different device.
+    /// If it cannot do this safely, or if a quorum approves the recovery, it removes nothing
+    /// and throws ``WalletError/RecoveryConfigCode/signerLimitExceeded``.
+    ///
     /// If the wallet's provider does not support device signers, this returns without error
     /// and signing stays on the recovery signer; the rejection is remembered so registration
     /// is not retried for this wallet instance.
     ///
-    /// - Returns: The transaction that adds the device signer when a quorum approves it. Otherwise `nil`.
+    /// - Returns: When a quorum approves, the transaction that adds the new device signer or the transaction that
+    ///   removes the old one. Otherwise `nil`.
     /// - Throws: ``WalletError`` if recovery fails or there is no device signer configured.
     @discardableResult
     public func recover() async throws(WalletError) -> Transaction? {
+        try await recover(quorumCanApproveRemoval: true)
+    }
+
+    private func recover(quorumCanApproveRemoval: Bool) async throws(WalletError) -> Transaction? {
         let outcome = await recoveryGate.run { [self] () async -> Result<Transaction?, WalletError> in
             do throws(WalletError) {
-                return .success(try await recoverOnce())
+                if let registration = try await recoverOnce() { return .success(registration) }
+                return .success(await replaceSavedDeviceSigner(quorumCanApprove: quorumCanApproveRemoval))
             } catch {
                 return .failure(error)
             }
@@ -121,7 +137,7 @@ extension Wallet {
     ) async throws(WalletError) -> Transaction? {
         do {
             let approver = try await authorizingRecovery()
-            if let pendingTransactionId = try await registerDeviceSigner(storage: storage, approver: approver) {
+            if let pendingTransactionId = try await registerWithinSignerLimit(storage: storage, approver: approver) {
                 return try await preparedTransaction(withId: pendingTransactionId)
             }
             Logger.smartWallet.info(LogEvents.walletRecoverSuccess)
@@ -134,6 +150,19 @@ extension Wallet {
             throw error
         }
         return nil
+    }
+
+    private func registerWithinSignerLimit(
+        storage: any DeviceSignerKeyStorage,
+        approver: RecoveryApprover
+    ) async throws(WalletError) -> String? {
+        do {
+            return try await registerDeviceSigner(storage: storage, approver: approver)
+        } catch {
+            guard case .recoveryConfigRejected(code: .signerLimitExceeded, _) = error,
+                  await makeRoomForDeviceSigner(approver: approver) else { throw error }
+            return try await registerDeviceSigner(storage: storage, approver: approver)
+        }
     }
 
     private func pendingDeviceKeyWasAbandoned(before transaction: Transaction) async -> Bool {
@@ -388,12 +417,13 @@ extension Wallet {
     internal func preAuthIfNeeded() async throws(WalletError) {
         await signerInitializationTask?.value
         if _needsRecovery {
-            try await recover()
+            _ = try await recover(quorumCanApproveRemoval: false)
         }
     }
 
     internal func initDefaultSigner(delegatedSigners: [WalletSignerConfigApiModel]) async {
         guard let storage = deviceSignerKeyStorage, !_deviceSignerUnsupported else { return }
+        await saveDeviceSignerIfNoneSaved()
 
         switch delegatedSigners.count {
         case 0:

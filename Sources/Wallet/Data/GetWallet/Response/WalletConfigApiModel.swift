@@ -6,6 +6,7 @@ struct WalletSignerConfigApiModel: Decodable, Sendable {
     let locator: SignerLocator
     let name: String?
     let quorum: QuorumSignerData?
+    let registration: AddDelegatedSignerResponse?
 
     private enum CodingKeys: String, CodingKey {
         case locator, name, type
@@ -15,6 +16,7 @@ struct WalletSignerConfigApiModel: Decodable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         locator = try container.decode(SignerLocator.self, forKey: .locator)
         name = try container.decodeIfPresent(String.self, forKey: .name)
+        registration = try? AddDelegatedSignerResponse(from: decoder)
         let type = try container.decodeIfPresent(String.self, forKey: .type)
         if type == AdminSignerDataType.quorum.rawValue {
             quorum = try QuorumSignerApiModel(from: decoder).toDomain as? QuorumSignerData

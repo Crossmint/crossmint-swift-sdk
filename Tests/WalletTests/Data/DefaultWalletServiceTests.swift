@@ -10,8 +10,11 @@ import TestsUtils
 struct DefaultWalletServiceTests {
     private let entry = DelegatedSignerEntry(signer: .locator(.device(publicKey: "test-key")))
 
-    private func makeService(status: Int = 200, body: Data) throws -> DefaultWalletService {
-        let router = HTTPFixtureRouter()
+    private func makeService(
+        status: Int = 200,
+        body: Data,
+        router: HTTPFixtureRouter = HTTPFixtureRouter()
+    ) throws -> DefaultWalletService {
         router.respond(status: status, body: body)
         let crossmintService = DefaultCrossmintService(
             apiKey: try ApiKey(key: "ck_staging_test123"),
@@ -57,6 +60,18 @@ struct DefaultWalletServiceTests {
         )
 
         #expect(response.transaction?.id == "tx-123")
+    }
+
+    @Test
+    func failsWhenAnApprovalOfTheSignatureHistoryCannotBeRead() async throws {
+        let router = HTTPFixtureRouter()
+        let body = Data(#"{"signatures": [{}, {"approvals": {"pending": [], "submitted": [{}]}}]}"#.utf8)
+        let service = try makeService(body: body, router: router)
+
+        await #expect(throws: WalletError.self) {
+            try await service.approvals(in: .signatures, chainType: .evm, page: 1, perPage: 50)
+        }
+        #expect(router.lastRequest?.url?.path.hasSuffix("/wallets/me:evm/signatures") == true)
     }
 
     @Test

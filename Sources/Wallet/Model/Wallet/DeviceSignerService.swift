@@ -93,10 +93,12 @@ final class DeviceSignerService: Sendable {
         } catch {
             try? await storage.deletePendingKey(publicKeyBase64: publicKeyBase64)
             Logger.smartWallet.error(LogEvents.walletRegisterDeviceSignerError, attributes: ["error": "\(error)"])
-            if case .deviceSignerNotSupported = error {
+            switch error {
+            case .deviceSignerNotSupported, .recoveryConfigRejected(code: .signerLimitExceeded, _):
                 throw error
+            default:
+                throw WalletError.walletGeneric("Failed to register device signer: \(error)")
             }
-            throw WalletError.walletGeneric("Failed to register device signer: \(error)")
         }
     }
 

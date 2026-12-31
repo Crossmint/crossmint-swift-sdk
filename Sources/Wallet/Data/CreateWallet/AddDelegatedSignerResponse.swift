@@ -1,33 +1,37 @@
 import CrossmintCommonTypes
+import Foundation
 
-public struct RegistrationApprovals: Decodable {
+public struct RegistrationApprovals: Decodable, Sendable {
     public let pending: [ApprovalEntry]
 }
 
 /// Marker for an on-chain (transaction) registration entry. When present, approval
 /// goes through the transaction flow instead of the signature flow.
-public struct ChainRegistrationOnChain: Decodable {}
+public struct ChainRegistrationOnChain: Decodable, Sendable {}
 
-public struct ChainRegistrationEntry: Decodable {
+public struct ChainRegistrationEntry: Decodable, Sendable {
     public let id: String?
     public let status: SignerStatus
     public let approvals: RegistrationApprovals?
     public let onChain: ChainRegistrationOnChain?
+    let createdAt: Date?
 
     init(
         id: String?,
         status: SignerStatus,
         approvals: RegistrationApprovals?,
-        onChain: ChainRegistrationOnChain? = nil
+        onChain: ChainRegistrationOnChain? = nil,
+        createdAt: Date? = nil
     ) {
         self.id = id
         self.status = status
         self.approvals = approvals
         self.onChain = onChain
+        self.createdAt = createdAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, status, approvals, onChain
+        case id, status, approvals, onChain, createdAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -36,6 +40,7 @@ public struct ChainRegistrationEntry: Decodable {
         status = try container.decodeIfPresent(SignerStatus.self, forKey: .status) ?? .unknown
         approvals = try container.decodeIfPresent(RegistrationApprovals.self, forKey: .approvals)
         onChain = try container.decodeIfPresent(ChainRegistrationOnChain.self, forKey: .onChain)
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt)
     }
 
     var awaitsApproval: Bool {
@@ -51,17 +56,19 @@ public struct ChainRegistrationEntry: Decodable {
 /// Pending transaction returned when registering a signer on Solana/Stellar wallets,
 /// which approve registrations through a regular transaction instead of the per-chain
 /// entries EVM returns under `chains`.
-public struct RegistrationTransaction: Decodable {
+public struct RegistrationTransaction: Decodable, Sendable {
     public let id: String
     public let status: String?
+    let createdAt: Date?
 
-    init(id: String, status: String? = nil) {
+    init(id: String, status: String? = nil, createdAt: Date? = nil) {
         self.id = id
         self.status = status
+        self.createdAt = createdAt
     }
 }
 
-public struct AddDelegatedSignerResponse: Decodable {
+public struct AddDelegatedSignerResponse: Decodable, Sendable {
     public let chains: [String: ChainRegistrationEntry]?
     public let transaction: RegistrationTransaction?
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ApprovalEntry: Decodable {
+public struct ApprovalEntry: Decodable, Sendable {
     let signer: SignerApiModel
     let message: String
 }

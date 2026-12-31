@@ -49,6 +49,15 @@ struct SecureEnclaveKeyStorageTests {
         #expect(store.items == [walletTag: item])
     }
 
+    @Test func remembersTheSignerLocatorOfEachWallet() async throws {
+        let storage = SecureEnclaveKeyStorage.inMemory(store)
+
+        try await storage.saveSignerLocator("device:key", address: address)
+
+        #expect(await storage.savedSignerLocator(address: address) == "device:key")
+        #expect(await storage.savedSignerLocator(address: "other-wallet") == nil)
+    }
+
     @Test func treatsAnItemTheEnclaveCannotUseAsMissingWhenReading() async throws {
         let storage = SecureEnclaveKeyStorage.inMemory(store)
         try store.save(unusableItem, tag: walletTag, accessControl: nil)

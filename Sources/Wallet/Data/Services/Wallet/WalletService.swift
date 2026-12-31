@@ -63,6 +63,13 @@ public protocol WalletService: Sendable {
         chainType: ChainType
     ) async throws(WalletError) -> AddDelegatedSignerResponse?
 
+    func approvals(
+        in history: ApprovalHistory,
+        chainType: ChainType,
+        page: Int,
+        perPage: Int
+    ) async throws(WalletError) -> [Transaction.Approvals?]
+
     func addRecoveryMethod(
         _ recoveryMethod: any AdminSignerData,
         chainType: ChainType,
@@ -128,6 +135,15 @@ public extension WalletService {
         approval: SignerChangeApproval?
     ) async throws(TransactionError) -> any TransactionApiModel {
         try await removeSigner(signerLocator, chainType: chainType, chainName: chainName)
+    }
+
+    func approvals(
+        in history: ApprovalHistory,
+        chainType: ChainType,
+        page: Int,
+        perPage: Int
+    ) async throws(WalletError) -> [Transaction.Approvals?] {
+        throw .walletGeneric("This WalletService implementation does not implement approvals")
     }
 
     func addRecoveryMethod(

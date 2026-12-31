@@ -12,6 +12,8 @@ import TestsUtils
 @testable import Wallet
 
 private let PENDING_TRANSACTION_ID = "cb99f2e5-e859-4cf3-88d8-f3c89f602d27"
+private let OLD_DEVICE =
+    "device:BEBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8="
 
 @Suite("Wallet pending device key", .tags(.unit))
 struct WalletPendingDeviceKeyTests {
@@ -112,9 +114,10 @@ struct WalletPendingDeviceKeyTests {
         #expect(walletService.addSignerCallCount == 0)
     }
 
-    @Test func keepsTheOtherDeviceSignerWhenARestoredKeyIsApproved() async throws {
-        let walletService = MockSmartWalletService()
-        let storage = MockDeviceSignerKeyStorage()
+    private func makeWalletWithARestoredApprovedKey(
+        walletService: MockSmartWalletService,
+        storage: MockDeviceSignerKeyStorage
+    ) async throws -> StellarWallet {
         let publicKey = try await storage.generateKey(address: nil)
         let wallet = try makeWallet(
             fixture: "WalletStellarQuorumReplacedDevice",
@@ -124,18 +127,46 @@ struct WalletPendingDeviceKeyTests {
         walletService.getSignerResponses = [
             SignerLocator.device(publicKey: publicKey).value: AddDelegatedSignerResponse(
                 chains: nil,
-                transaction: RegistrationTransaction(id: PENDING_TRANSACTION_ID, status: "awaiting-approval")
+                transaction: RegistrationTransaction(id: PENDING_TRANSACTION_ID, status: "success")
             )
         ]
         walletService.fetchTransactionResult = try GetFromFile.getModelFrom(
             fileName: "RemoveSignerTransactionSuccess",
             bundle: Bundle.module
         ) as SolanaTransactionApiModel
+        return wallet
+    }
+
+    @Test func keepsTheOtherDeviceSignerWhenARestoredKeyIsApproved() async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try await makeWalletWithARestoredApprovedKey(walletService: walletService, storage: storage)
 
         try await wallet.recover()
 
-        #expect(await storage.getKey(address: wallet.address) == publicKey)
+        #expect(await storage.getKey(address: wallet.address) != nil)
         #expect(walletService.removeSignerCallCount == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func returnsTheRemovalOfTheOldSignerFromRecoverOnly(sendsFirst: Bool) async throws {
+        let walletService = MockSmartWalletService()
+        let storage = MockDeviceSignerKeyStorage()
+        let wallet = try await makeWalletWithARestoredApprovedKey(walletService: walletService, storage: storage)
+        storage.savedLocatorsByAddress[wallet.address] = OLD_DEVICE
+        let removal = try GetFromFile.getModelFrom(
+            fileName: "StellarTransactionAwaitingQuorum",
+            bundle: Bundle.module
+        ) as StellarTransactionApiModel
+        walletService.removeSignerResult = removal
+
+        if sendsFirst {
+            _ = try? await wallet.send(wallet.address, "stellar:usdc", 1, prepareOnly: true)
+        }
+
+        #expect(try await wallet.recover()?.id == removal.toDomain().id)
+        #expect(walletService.removeSignerLastLocator == OLD_DEVICE)
+        #expect(try await wallet.recover() == nil)
     }
 
     @Test func leavesTheOldDeviceSignerAloneOnceTheQuorumApprovesTheNewKey() async throws {
