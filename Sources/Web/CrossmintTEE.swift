@@ -204,10 +204,15 @@ public final class CrossmintTEE: ObservableObject {
                 throw .generic("Invalid NCS status")
             }
 
+            if onboardingResponse.signerStatus == .ready {
+                break
+            }
+
             let otpCode: String = try await waitForOTP()
 
+            let completion: CompleteOnboardingResponse
             do {
-                _ = try await validate(otpCode: otpCode, jwt: jwt)
+                completion = try await validate(otpCode: otpCode, jwt: jwt)
             } catch {
                 guard attempt < Self.maxOnboardingAttempts else {
                     throw error
@@ -221,16 +226,25 @@ public final class CrossmintTEE: ObservableObject {
                 continue
             }
 
-            return try await sign(
-                .init(
-                    jwt: jwt,
-                    apiKey: apiKey,
-                    messageBytes: transaction,
-                    keyType: keyType,
-                    encoding: encoding,
-                    authId: identity.authId)
-            )
+            guard completion.status == .success else {
+                Logger.tee.error(LogEvents.onboardingCompleteError)
+                throw .generic("Failed to complete onboarding")
+            }
+            Logger.tee.debug(LogEvents.onboardingCompleteSuccess, attributes: [
+                "onboarding.status": "\(completion.status)"
+            ])
+            break
         }
+
+        return try await sign(
+            .init(
+                jwt: jwt,
+                apiKey: apiKey,
+                messageBytes: transaction,
+                keyType: keyType,
+                encoding: encoding,
+                authId: identity.authId)
+        )
     }
 
     private func reloadFrameForReonboarding() async throws(Error) {
@@ -521,16 +535,10 @@ public final class CrossmintTEE: ObservableObject {
                 CompleteOnboardingRequest(jwt: jwt, apiKey: apiKey, otp: otpCode)
             )
 
-            let response = try await webProxy.waitForMessage(
+            return try await webProxy.waitForMessage(
                 ofType: CompleteOnboardingResponse.self,
                 timeout: 20.0
             )
-
-            Logger.tee.debug(LogEvents.onboardingCompleteSuccess, attributes: [
-                "onboarding.status": "\(response.status)"
-            ])
-
-            return response
         } catch {
             Logger.tee.error(LogEvents.onboardingCompleteError, attributes: [
                 "error": "\(error)"
